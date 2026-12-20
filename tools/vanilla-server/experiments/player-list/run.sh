@@ -3,9 +3,9 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
 bot="$here/../translation-776/bot.py"
-[ -n "${1:-}" ] || { echo "usage: run.sh <output directory> dimensions|cap|renamed" >&2; exit 2; }
+[ -n "${1:-}" ] || { echo "usage: run.sh <output directory> dimensions|cap|renamed|duplicate" >&2; exit 2; }
 mode=${2:-}
-case "$mode" in dimensions | cap | renamed) ;; *) echo "the second argument is dimensions, cap or renamed" >&2; exit 2 ;; esac
+case "$mode" in dimensions | cap | renamed | duplicate) ;; *) echo "the second argument is dimensions, cap, renamed or duplicate" >&2; exit 2 ;; esac
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 [ "${MINECRAFT_EULA:-}" = true ] || { echo "set MINECRAFT_EULA=true" >&2; exit 3; }
 port=${BOT_PORT:-25881}
@@ -57,7 +57,14 @@ await_log "Done ("
 join_bot Obs 240
 await_log "Obs joined the game"
 console "execute in minecraft:the_nether run tp Obs 0 64 0"
-if [ "$mode" = renamed ]; then
+if [ "$mode" = duplicate ]; then
+    join_bot Bot 30
+    await_log "Bot joined the game"
+    sleep 3
+    python3 -I "$bot" "$port" 778 "$packets" "$out/Bot-2.cap" Bot 10 >"$out/Bot-2.out" 2>&1 &
+    pids+=($!)
+    sleep 12
+elif [ "$mode" = renamed ]; then
     join_bot Bot 6
     await_log "Bot left the game"
     join_bot Tmp 6

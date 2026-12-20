@@ -52,3 +52,10 @@ The log of the client is `OUT/client.out`.
 The world starts with `usercache.json`. It holds the name `OldBot` for the UUID of `Bot`, and the
 name `TMP` for the UUID of `Tmp`. `Obs` joins. Then `Bot` and `Tmp` join, one after the other,
 each for 6 seconds.
+
+## PLIST-E5
+
+    BOT_PORT=25891 ./run.sh OUT duplicate
+
+`Obs` joins and moves to the Nether. `Bot` joins for 30 seconds. 3 seconds later, a second bot
+with the name `Bot` joins, and its capture is `OUT/Bot-2.cap`.

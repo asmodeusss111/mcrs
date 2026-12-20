@@ -26,7 +26,7 @@ client, the chat session or the game mode command. It does not prescribe an arch
 - **Receiver**: an online player whose client receives a packet.
 - **Spawn bundle**: as `entity-tracking.md` defines it (TRK-SPN-001).
 - **Hat bit**: the bit `0x40` of the model customisation in `client_information`.
-- **Latency period**: an interval of 601 server ticks (PLIST-LAT-001).
+- **Latency period**: the interval between two latency packets of PLIST-LAT-001.
 - Provenance labels: `registry.md`, section 0.3. ID prefix: `PLIST`. The experiments are in
   section 7.
 
@@ -63,8 +63,8 @@ Confidence: high.
 - **Behavior:** the server sends no `tab_list` packet. The header and the footer of the player
   list overlay stay empty.
 
-Provenance: `source_suggested_black_box_confirmed` (experiments PLIST-E1 and PLIST-E2). Kind:
-semantic. Confidence: high.
+Provenance: `source_suggested_black_box_confirmed` (experiments PLIST-E1, PLIST-E2, PLIST-E4 and
+PLIST-E5). Kind: semantic. Confidence: high.
 
 ---
 
@@ -91,7 +91,9 @@ in the order of the ids.
 
 - **Behavior:** the fields "listed", "display name" and "list order" have the values of the table
   in every packet. The server never sends a change of them.
-- **Edge cases:** before the player sends a `client_information`, the hat field is false.
+- **Edge cases:**
+  - Before the player sends a `client_information`, the hat field is false.
+  - The order of the entries in one packet is unspecified.
 
 Provenance: `source_suggested_black_box_confirmed` (experiment PLIST-E1: the entries of the bots
 have the hat false, and the entry of the vanilla client has the hat true). Kind: wire for the
@@ -205,19 +207,20 @@ Provenance: `source_suggested_black_box_confirmed` (experiment PLIST-E1: three
 - **Behavior:** at the end of each latency period, the server sends `player_info_update` with
   only the action "latency" to every online player. The packet has one entry for each online
   player. The latency period is one counter for the whole server, not one for each player.
-- **Postconditions:** a join and a departure do not start the latency period again.
+- **Postconditions:**
+  - The latency period is at least 600 ticks and at most 601 ticks.
+  - A join and a departure do not start the latency period again.
 
 Provenance: `source_suggested_black_box_confirmed` (experiments PLIST-E1 and PLIST-E2: the packets
 come 30.05 seconds apart, with joins and departures between them). Kind: semantic for the
-packet; unspecified for the tick at which the first latency period starts. Confidence: high.
+packet; unspecified for the exact length of the latency period inside the bound, and for the tick
+at which the first latency period starts. Confidence: high.
 
 ### PLIST-LAT-002: The latency value
 
 - **Inputs:** the round trip of each `keep_alive` that the client answers, in milliseconds.
-- **Behavior:** the latency of a player starts at 0 when its connection enters the
-  configuration state. At each answer, the new latency is (3 × the old latency + the round
-  trip) / 4, rounded down. The answers in the configuration state and in the play state both
-  count.
+- **Behavior:** the latency of a player is 0 before its first answer. At each answer, the new
+  latency is (3 × the old latency + the round trip) / 4, rounded down.
 - **Postconditions:** the entry of a join and each packet of PLIST-LAT-001 carry the latency at
   the time of the packet.
 
@@ -232,19 +235,21 @@ Confidence: high.
 ### PLIST-DEP-001: The departure for each cause
 
 - **Behavior:** each disconnect of an online player gives the departure of `command-kick.md`,
-  KICK-005, whatever its cause. Examples of causes are a quit of the client, a timeout, a kick,
-  a duplicate login, the stop of the server and an error in a packet.
+  KICK-005, whatever its cause. A quit of the client, a kick, a duplicate login and the stop of
+  the server are such causes.
 - **Postconditions:**
   - Each other online player, in every dimension, receives the leave message and
     `player_info_remove` with the UUID of the player.
   - A receiver gets `remove_entities` for the player only when it tracks the player entity. A
     receiver in another dimension gets only the leave message and `player_info_remove`.
   - On each connection, `remove_entities` comes before `player_info_remove`.
+  - At a duplicate login, the departure of the old connection comes before the join of the new
+    connection. Each receiver gets `player_info_remove` for the UUID, then the join message and
+    the new entry for the same UUID.
 
 Provenance: `source_suggested_black_box_confirmed` (experiment PLIST-E1: the quit of `Tmp` and the
 stop of the server; `command-kick.md`, experiments KICK-E1 and KICK-E2; `command-stop.md`,
-experiment STOP-E1). For the causes timeout, duplicate login and error in a packet, the rule is
-`source_suggested`. Kind: semantic. Confidence: high.
+experiment STOP-E1; experiment PLIST-E5: the duplicate login). Kind: semantic. Confidence: high.
 
 ---
 
@@ -259,6 +264,7 @@ offline mode, with the inputs of `tools/vanilla-server/experiments/player-list/`
 | PLIST-E2 | Run `run.sh OUT cap`. `Obs` waits in the Nether and answers each `keep_alive` 200 ms late. 85 bots join in the Overworld, with a player limit of 100. | The last bot gets 86 entries. `Obs` gets 85 join messages and a latency packet with 86 entries. The latency of `Obs` is 52, then 119. | PLIST-SCP-002, PLIST-SCP-003, PLIST-LAT-001, PLIST-LAT-002 |
 | PLIST-E3 | Run the vanilla client through the injector with `inject-entry.txt`. Inject `add_entity` of a player with an unknown UUID. Then inject an entry and `add_entity` for a second UUID. Then inject a game mode update for a third, unknown UUID. | The client logs a warning for the first `add_entity` and for the update. It logs no warning for the second `add_entity`. | PLIST-JOIN-004 |
 | PLIST-E4 | Run `run.sh OUT renamed`. The profile cache holds `OldBot` for the UUID of `Bot`, and `TMP` for the UUID of `Tmp`. `Obs` joins, then `Bot`, then `Tmp`. | `Obs` gets `multiplayer.player.joined.renamed` for `Bot` and `multiplayer.player.joined` for `Tmp`, in yellow. | PLIST-JOIN-003 |
+| PLIST-E5 | Run `run.sh OUT duplicate`. `Obs` waits in the Nether. `Bot` joins. 3 seconds later, a second bot with the name `Bot` joins. | `Obs` gets the leave message and `player_info_remove` for the first `Bot`, then the join message and a new entry with the same UUID. No capture of PLIST-E2, PLIST-E4 and PLIST-E5 has `tab_list`. | PLIST-SCP-003, PLIST-DEP-001 |
 
 ---
 
