@@ -4,15 +4,15 @@ use bevy_ecs::prelude::{Query, ResMut, Resource};
 use bevy_ecs::world::{FromWorld, Mut, World};
 use bevy_tasks::block_on;
 use mcrs_engine_link::{Link, Placement};
-use mcrs_engine_tile_delta::{EntityEvent, TileDeltas, ViewerBytes};
+use mcrs_engine_tile_delta::{TileDeltas, ViewerBytes};
 use mcrs_minecraft_engine_packet_events::Received;
 use mcrs_minecraft_engine_session::{PlayerSession, Session, SessionAnchors, SessionPlacement};
 use mcrs_minecraft_protocol_serverbound::serverbound::ServerboundChunkBatchReceived;
-use mcrs_minecraft_replication::{PlayerData, ReplicationData};
+use mcrs_minecraft_replication::ReplicationData;
 use mcrs_minecraft_replication_codec::Backlog;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use mcrs_minecraft_engine_bridge::{DimInputs, HostAnchorRef, Latency, SessionConnection};
+use mcrs_minecraft_engine_bridge::{DimInputs, HostAnchorRef};
 use mcrs_minecraft_engine_bus::{PacketPayload, to};
 
 use crate::column_views::{DimColumns, DimRequests};
@@ -74,10 +74,6 @@ impl MuxerLink {
             session,
             desired_columns_per_tick,
         });
-    }
-
-    pub fn send_latency(&mut self, session: PlayerSession, latency: i32) {
-        self.entities.send_latency(&mut self.link, session, latency);
     }
 
     pub fn send_backlog(&mut self, session: PlayerSession, backlog: Backlog) {
@@ -199,24 +195,9 @@ pub fn publish(world: &mut World, label: Entity, deltas: TileDeltas<ReplicationD
             deltas: deltas.clone(),
         });
     }
-    let latencies: Vec<(PlayerSession, i32)> = deltas
-        .tiles
-        .iter()
-        .flat_map(|delta| &delta.events)
-        .filter_map(|event| match &event.event {
-            EntityEvent::Spawn(ReplicationData::Player(PlayerData::Spawn(spawn))) => {
-                let session = PlayerSession(spawn.viewer.0);
-                Some((session, latency_of(world, session)?))
-            }
-            _ => None,
-        })
-        .collect();
     let mut muxer = world.get_resource_or_init::<MuxerLink>();
     let MuxerLink { link, entities, .. } = &mut *muxer;
     entities.publish(link, label, deltas);
-    for (session, latency) in latencies {
-        entities.send_latency(link, session, latency);
-    }
 }
 
 pub fn leave(world: &mut World, session: PlayerSession) {
@@ -224,10 +205,4 @@ pub fn leave(world: &mut World, session: PlayerSession) {
         let MuxerLink { link, entities, .. } = &mut *muxer;
         entities.leave(link, session);
     }
-}
-
-fn latency_of(world: &World, session: PlayerSession) -> Option<i32> {
-    let anchor = world.get_resource::<SessionAnchors>()?.get(session)?;
-    let connection = world.get::<SessionConnection>(anchor)?.entity();
-    world.get::<Latency>(connection).map(|latency| latency.0)
 }

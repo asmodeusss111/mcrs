@@ -30,7 +30,7 @@ use mcrs_minecraft_engine_damage::{Dying, Health, HealthRequest, HurtTimers};
 use mcrs_minecraft_engine_dimension::{
     DimDespawnQueue, DimSpawnQueue, DimSpawnRequest, LevelEntropy,
 };
-use mcrs_minecraft_engine_edge::{Answers, deliver_answers};
+use mcrs_minecraft_engine_edge::{Answers, PlayerListPlugin, deliver_answers};
 use mcrs_minecraft_engine_entity::Player;
 use mcrs_minecraft_engine_packet_events::PacketDispatcher;
 use mcrs_minecraft_engine_player_flow::PersistedSnapshotExt;
@@ -90,6 +90,7 @@ pub fn make_host_app() -> App {
 
     app.add_plugins(DimCellsPlugin);
     app.add_plugins(DimInputsPlugin);
+    app.add_plugins(PlayerListPlugin);
     app.add_message::<JoinRequested>();
     app.add_message::<JoinPlaced>();
     app.init_resource::<DimSpawnQueue>();
@@ -491,6 +492,22 @@ pub fn replicated(packets: &[PacketPayload]) -> Vec<(i32, Vec<u8>)> {
         }
     }
     out
+}
+
+pub fn player_info(packets: &[PacketPayload]) -> Vec<(i32, Vec<u8>)> {
+    packets
+        .iter()
+        .filter_map(|packet| match packet {
+            PacketPayload::PlayerInfo(bytes) => {
+                let mut body: &[u8] = bytes;
+                let id = VarInt::decode(&mut body)
+                    .expect("a packet starts with its id")
+                    .0;
+                Some((id, body.to_vec()))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 pub fn sent_to(session: PlayerSession, packets: Vec<OutboundPlayerPacket>) -> Vec<PacketPayload> {

@@ -25,7 +25,7 @@ impl Plugin for ServerStateHostPlugin {
         app.configure_sets(
             Update,
             (
-                HostNoticeSystems::OnlineCount,
+                HostNoticeSystems::PlayerList,
                 HostNoticeSystems::Reports,
                 HostNoticeSystems::TickState,
             )

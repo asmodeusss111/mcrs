@@ -112,16 +112,6 @@ impl EntityReplication {
         }
     }
 
-    pub(crate) fn send_latency(
-        &self,
-        link: &mut Link<MuxerStage>,
-        session: PlayerSession,
-        latency: i32,
-    ) {
-        let viewer = ViewerId(session.0);
-        self.send_input(link, viewer, PlayerInput::Latency { viewer, latency });
-    }
-
     pub(crate) fn send_backlog(
         &self,
         link: &mut Link<MuxerStage>,

@@ -152,7 +152,7 @@ fn ready_to_open(waiting: Res<WaitingOpen>, running: Option<Res<LocalServerThrea
         reason = "the server build allocates only on the frame that opens a local world"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(46))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(58))]
 #[cfg_attr(
     mcrs_lint,
     expect(

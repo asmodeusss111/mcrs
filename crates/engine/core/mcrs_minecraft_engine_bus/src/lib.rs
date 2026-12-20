@@ -17,8 +17,7 @@ pub use column_change::ColumnChange;
 pub use column_request::ColumnRequest;
 pub use column_version::ColumnVersion;
 pub use outbound::{
-    OutboundPlayerPacket, PacketPayload, PacketTarget, PlayerInfoEntry, send_own_entity_state, to,
-    to_target,
+    OutboundPlayerPacket, PacketPayload, PacketTarget, send_own_entity_state, to, to_target,
 };
 pub use player_view::{PlayerView, ViewerPosition};
 pub use system_message::{system_chat, system_message};

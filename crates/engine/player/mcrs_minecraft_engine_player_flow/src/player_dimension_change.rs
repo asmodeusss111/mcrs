@@ -3,12 +3,10 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::message::Messages;
 use bevy_ecs::prelude::With;
 use bevy_ecs::world::{EntityRef, World};
-use mcrs_engine_tile_delta::EntityEvent;
 use mcrs_minecraft_dimension_key::registry_keys::Dimension as DimensionKey;
 use mcrs_minecraft_engine_dimension::{Dimension, InDimension};
 use mcrs_minecraft_engine_entity::{ChangeDimensionRequest, Player, Transform};
 use mcrs_minecraft_engine_session::{Owner, PlayerSession, SentChunkView};
-use mcrs_minecraft_replication::PlayerData;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 
 use crate::departure::{CarriedPlayer, Departure, PlayerTransfer};
@@ -16,10 +14,7 @@ use crate::dimension_change::{Arrival, DimensionChangeError};
 use crate::minecraft_entity::EntityBundle;
 use crate::persistence::{HandedPlayerWrite, PlayerSaveQueue};
 use crate::player_order::{DepartureRequest, DepartureRequests};
-use mcrs_minecraft_engine_player_state::ListedGameMode;
-use mcrs_minecraft_engine_shared::{
-    CaptureCause, GameProfile, OpLevelAnnounced, Replicated, TileEvents,
-};
+use mcrs_minecraft_engine_shared::{CaptureCause, GameProfile, OpLevelAnnounced};
 
 pub fn depart_players(world: &mut World, departures: &mut Vec<Departure>) {
     let ordered = world
@@ -88,22 +83,8 @@ fn depart(
         .get_entity_mut(player)
         .map_err(|_| DimensionChangeError::NoPlayer)?;
     let session = check_departure(leaving.as_readonly())?;
-    let listed = leaving
-        .get::<Replicated>()
-        .zip(leaving.get::<ListedGameMode>())
-        .filter(|(replicated, listed)| replicated.game_mode != listed.0)
-        .map(|(replicated, listed)| (replicated.tile, replicated.id, listed.0));
     let file = leaving.get::<GameProfile>().map(|profile| profile.id);
     let carried = CarriedPlayer::take(&mut leaving, CaptureCause::DimensionChange)?;
-    if let Some((tile, id, mode)) = listed
-        && let Some(mut events) = world.get_resource_mut::<TileEvents>()
-    {
-        events.push(
-            tile,
-            id,
-            EntityEvent::Data(PlayerData::GameMode(mode).into()),
-        );
-    }
     world.despawn(player);
     let write = file
         .zip(world.get_resource_mut::<PlayerSaveQueue>())

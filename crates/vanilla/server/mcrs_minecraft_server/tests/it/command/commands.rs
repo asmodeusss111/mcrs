@@ -1122,7 +1122,7 @@ fn game_mode_set_before_dimension_change_reaches_own_entry() {
     let packets = server.ticks_all(3);
 
     let mut modes: Vec<GameMode> = Vec::new();
-    for (id, body) in host_app::replicated(&host_app::sent_to(op, packets.clone())) {
+    for (id, body) in host_app::player_info(&host_app::sent_to(op, packets.clone())) {
         if id != ClientboundPlayerInfoUpdate::ID {
             continue;
         }
@@ -1139,16 +1139,10 @@ fn game_mode_set_before_dimension_change_reaches_own_entry() {
     }
     assert_eq!(modes, [GameMode::Spectator]);
     assert!(
-        host_app::replicated(&host_app::sent_to(guest, packets))
+        !host_app::player_info(&host_app::sent_to(guest, packets))
             .iter()
-            .filter(|(id, _)| *id == ClientboundPlayerInfoRemove::ID)
-            .any(
-                |(_, body)| ClientboundPlayerInfoRemove::decode(&mut body.as_slice())
-                    .unwrap()
-                    .players
-                    .contains(&OPERATOR)
-            ),
-        "a player of another dimension leaves the player list"
+            .any(|(id, _)| *id == ClientboundPlayerInfoRemove::ID),
+        "PLIST-SCP-001: a player in another dimension stays in the player list"
     );
 }
 

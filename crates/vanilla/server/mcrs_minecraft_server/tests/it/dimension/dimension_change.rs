@@ -25,7 +25,6 @@ use mcrs_minecraft_protocol_serverbound::serverbound::{
     ServerboundAcceptTeleportation, ServerboundMovePlayerPos,
 };
 use mcrs_minecraft_registries::CurrentRegistries;
-use mcrs_minecraft_replication_codec::LIST_INTERVAL_TICKS;
 use mcrs_minecraft_resource::{ResourceKeyBuf, ResourceLocationBuf};
 use mcrs_minecraft_text::TextContent;
 use mcrs_minecraft_vanilla_chat::ChatPlugin;
@@ -301,7 +300,7 @@ fn muxer_bytes_precede_the_respawn(muxer: Placement) {
         "{muxer:?}: the move of the watched player in the tick the mover left comes before the respawn {respawn}: {replicated:?}"
     );
 
-    let later = server.ticks(mover, 2 * LIST_INTERVAL_TICKS as usize);
+    let later = server.ticks(mover, 40);
     let records: Vec<i32> = host_app::replicated(&later)
         .into_iter()
         .map(|(id, _)| id)
@@ -419,7 +418,7 @@ fn new_dimension_observer_sees_mover_with_network_id_no_list_update() {
     assert!(
         !packets
             .iter()
-            .any(|packet| matches!(packet.data, PacketPayload::PlayerInfoUpdate { .. })),
+            .any(|packet| matches!(packet.data, PacketPayload::PlayerInfo(_))),
         "the own entry of the walker is not sent again"
     );
 }
@@ -465,8 +464,7 @@ fn the_game_mode_is_told_once_on_login_and_once_on_a_dimension_change() {
     assert_eq!(respawn_mode, Some(mode));
 
     let is_abilities = |packet: &PacketPayload| matches!(packet, PacketPayload::PlayerAbilities(_));
-    let is_list_entry =
-        |packet: &PacketPayload| matches!(packet, PacketPayload::PlayerInfoUpdate { .. });
+    let is_list_entry = |packet: &PacketPayload| matches!(packet, PacketPayload::PlayerInfo(_));
     let is_mode_event = |packet: &PacketPayload| {
         matches!(
             packet,

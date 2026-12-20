@@ -14,7 +14,7 @@ use mcrs_minecraft_engine_bus::{
 };
 use mcrs_minecraft_engine_player_flow::Departure;
 use mcrs_minecraft_engine_player_flow::OrderedPlayer;
-use mcrs_minecraft_engine_shared::{InboundPlayerSpawn, OutboundPlayerAttached};
+use mcrs_minecraft_engine_shared::{InboundPlayerSpawn, OutboundGameMode, OutboundPlayerAttached};
 
 #[derive(Message, Clone, Copy, Debug)]
 pub struct DimOpened {
@@ -38,6 +38,7 @@ pub struct ClientOutput {
     pub packets: Vec<OutboundPlayerPacket>,
     pub released: Vec<PlayerSession>,
     pub attached: Vec<OutboundPlayerAttached>,
+    pub game_modes: Vec<OutboundGameMode>,
     pub tiles: TileDeltas<ReplicationData>,
     pub orders: Vec<OrderedPlayer>,
     pub handoffs: Vec<CommandHandoff>,
@@ -53,6 +54,7 @@ impl ClientOutput {
         self.packets.extend(other.packets);
         self.released.extend(other.released);
         self.attached.extend(other.attached);
+        self.game_modes.extend(other.game_modes);
         self.tiles.tiles.extend(other.tiles.tiles);
         self.orders.extend(other.orders);
         self.handoffs.extend(other.handoffs);

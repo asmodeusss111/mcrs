@@ -43,7 +43,6 @@ fn test_app() -> (App, Entity) {
             Replicated {
                 id: EntityId(99),
                 tile: TileKey::new(0, 0, 0),
-                game_mode: GameMode::Survival,
                 visibility: Visibility::Shown,
             },
         ))

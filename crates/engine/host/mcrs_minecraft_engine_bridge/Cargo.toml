@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_engine_bridge"
-description = "The session side of the network edge: the bridge between the connections and the host, sessions, disconnects, dimension inputs, latency and the online count"
+description = "The session side of the network edge: the bridge between the connections and the host, sessions, disconnects, dimension inputs and latency"
 version.workspace = true
 edition.workspace = true
 
@@ -17,7 +17,6 @@ bytes.workspace = true
 mcrs_minecraft_engine_bus.workspace = true
 mcrs_minecraft_engine_cells.workspace = true
 mcrs_minecraft_engine_channel.workspace = true
-mcrs_minecraft_engine_host.workspace = true
 mcrs_minecraft_engine_session.workspace = true
 mcrs_minecraft_engine_shared.workspace = true
 mcrs_minecraft_move_report.workspace = true
@@ -33,6 +32,9 @@ rustc-hash.workspace = true
 smallvec.workspace = true
 tracing.workspace = true
 mcrs_minecraft_engine_connection.workspace = true
+
+[dev-dependencies]
+mcrs_minecraft_game_mode.workspace = true
 
 [features]
 telemetry-tracy = []

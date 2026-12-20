@@ -14,7 +14,6 @@ workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 bevy_math.workspace = true
-mcrs_engine_tile_delta.workspace = true
 mcrs_minecraft_attribute_key.workspace = true
 mcrs_minecraft_core = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_engine_damage.workspace = true
@@ -43,7 +42,6 @@ mcrs_minecraft_protocol.workspace = true
 mcrs_minecraft_protocol_field.workspace = true
 mcrs_minecraft_protocol_clientbound.workspace = true
 mcrs_minecraft_protocol_serverbound.workspace = true
-mcrs_minecraft_replication.workspace = true
 mcrs_minecraft_resource.workspace = true
 mcrs_minecraft_save.workspace = true
 rustc-hash.workspace = true

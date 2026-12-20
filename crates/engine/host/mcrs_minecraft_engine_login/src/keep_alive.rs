@@ -177,7 +177,7 @@ fn handle_keepalive_response(
             state.set_if_neq(KeepAlive::Idle { since: sent });
             let round_trip =
                 i32::try_from(now.saturating_sub(sent).as_millis()).unwrap_or(i32::MAX);
-            let sampled = latency.map_or(Latency(round_trip), |latency| latency.sample(round_trip));
+            let sampled = latency.copied().unwrap_or_default().sample(round_trip);
             if latency != Some(&sampled) {
                 commands.entity(entity).insert(sampled);
             }
@@ -234,7 +234,12 @@ mod tests {
             .id();
 
         respond(&mut world, connection, startup + Duration::from_millis(60));
-        assert_eq!(world.get::<Latency>(connection), Some(&Latency(20)));
+        assert_eq!(
+            world.get::<Latency>(connection),
+            Some(&Latency(5)),
+            "PLIST-LAT-002: the latency starts at 0, so one round trip of 20 ms gives 5"
+        );
+        world.entity_mut(connection).insert(Latency(20));
 
         let changed = |world: &World| {
             world

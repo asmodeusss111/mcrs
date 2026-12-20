@@ -1,15 +1,15 @@
 use bevy_ecs::prelude::*;
 use bevy_math::DVec3;
 use mcrs_engine_link::Placement;
-use mcrs_minecraft_engine_bridge::{OutboundQueue, dispatch_encode};
+use mcrs_minecraft_engine_bridge::{
+    DisconnectProtocolPlugin, OutboundQueue, SessionConnection, dispatch_encode,
+};
 use mcrs_minecraft_engine_bus::{PacketPayload, to};
-use mcrs_minecraft_engine_channel::ToDim;
 use mcrs_minecraft_engine_connection::BridgeTelemetry;
 use mcrs_minecraft_engine_connection::ServerSideConnection;
 use mcrs_minecraft_engine_edge::MuxerPlacement;
 use mcrs_minecraft_engine_entity::Transform;
 use mcrs_minecraft_engine_session::PlayerSession;
-use mcrs_minecraft_engine_shared::InboundPlayerDespawn;
 use mcrs_minecraft_network::OutboundReceiver;
 use mcrs_minecraft_protocol::table::Decoded;
 use mcrs_minecraft_protocol::uuid::Uuid;
@@ -17,7 +17,6 @@ use mcrs_minecraft_protocol::{Decode, VarInt};
 use mcrs_minecraft_protocol_clientbound::clientbound::{PositionPath, VecDelta};
 use mcrs_minecraft_protocol_clientbound::table::game_clientbound::{self, ClientboundGamePacket};
 use mcrs_minecraft_protocol_field::position_delta;
-use mcrs_minecraft_replication_codec::{LIST_INTERVAL_TICKS, LISTED_CAP};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::host_app::{self, PlayServer, sent_to};
@@ -55,11 +54,6 @@ impl ClientModel {
                         self.listed.remove(&uuid);
                     }
                 }
-                assert!(
-                    self.listed.len() <= LISTED_CAP,
-                    "the client lists {} players",
-                    self.listed.len()
-                );
             }
             ClientboundGamePacket::ClientboundPlayerInfoRemove(remove) => {
                 for uuid in remove.players {
@@ -179,7 +173,7 @@ impl Viewer {
 fn is_entity_packet(data: &PacketPayload) -> bool {
     matches!(
         data,
-        PacketPayload::PlayerInfoUpdate { .. } | PacketPayload::Replication(_)
+        PacketPayload::PlayerInfo(_) | PacketPayload::Replication(_)
     )
 }
 
@@ -202,6 +196,7 @@ impl Scene {
     fn crowd_with(players: usize, viewers: usize, muxer: Placement) -> Self {
         let mut app = host_app::make_host_app();
         app.insert_resource(MuxerPlacement(muxer));
+        app.add_plugins(DisconnectProtocolPlugin);
         let mut server = PlayServer::start(app, &[], 0);
         let uuids: Vec<Uuid> = (0..players).map(|_| Uuid::new_v4()).collect();
         let dim = server.dim;
@@ -240,10 +235,16 @@ impl Scene {
     }
 
     fn disconnect(&mut self, index: usize) {
-        let session = self.server.session_of(self.anchors[index]).unwrap();
-        let dim = self.server.dim;
-        self.server
-            .submit_to(dim, ToDim::Despawn(InboundPlayerDespawn { session }));
+        let world = self.server.app.world_mut();
+        let connection = world
+            .get::<SessionConnection>(self.anchors[index])
+            .unwrap()
+            .entity();
+        let (raw, _frames) = mock_connection::make_mock_raw_connection();
+        world
+            .entity_mut(connection)
+            .insert(ServerSideConnection { raw: Box::new(raw) })
+            .remove::<ServerSideConnection>();
     }
 
     fn place(&mut self, index: usize, translation: DVec3) {
@@ -329,20 +330,20 @@ fn walk_away(muxer: Placement) {
 }
 
 #[test]
-fn a_crowd_lists_at_most_the_cap_and_costs_nothing_once_it_stands_still() {
-    let mut scene = Scene::crowd(LISTED_CAP + 10, 1);
-    scene.tick(LIST_INTERVAL_TICKS as usize);
+fn a_crowd_lists_every_player_and_costs_nothing_once_it_stands_still() {
+    let players = 90;
+    let mut scene = Scene::crowd(players, 1);
+    scene.tick(SLOWEST_TIER_TICKS);
 
     let client = &scene.viewers[0].client;
     assert_eq!(
-        client.profiles.len(),
-        LISTED_CAP + 10,
-        "it has every player near it"
+        (client.profiles.len(), client.listed.len()),
+        (players, players),
+        "PLIST-SCP-002: the client lists every player, with no cap"
     );
-    assert_eq!(client.listed.len(), LISTED_CAP);
 
     let settled = scene.viewers[0].received_bytes;
-    scene.tick(2 * LIST_INTERVAL_TICKS as usize);
+    scene.tick(4 * SLOWEST_TIER_TICKS);
     assert_eq!(
         scene.viewers[0].received_bytes - settled,
         0,

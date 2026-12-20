@@ -317,6 +317,7 @@ fn register_cell_messages(sub_app: &mut SubApp) {
     sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundPlayerReleased>();
     sub_app.add_message::<mcrs_minecraft_engine_shared::InboundPlayerPacket>();
     sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundPlayerAttached>();
+    sub_app.add_message::<mcrs_minecraft_engine_shared::OutboundGameMode>();
     sub_app.add_message::<mcrs_minecraft_engine_player_flow::PlayerTransfer>();
     sub_app.add_message::<mcrs_minecraft_engine_entity::ChangeDimensionRequest>();
     sub_app.add_message::<OrderedPlayer>();

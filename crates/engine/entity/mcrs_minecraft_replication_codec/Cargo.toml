@@ -1,6 +1,6 @@
 [package]
 name = "mcrs_minecraft_replication_codec"
-description = "The edge side of Minecraft entity replication: the muxer codec for players and mobs, mob trackers, delta bases for moves, metadata bundles, hold sets, delivery, motion and the player list policy, as encoded packets"
+description = "The edge side of Minecraft entity replication: the muxer codec for players and mobs, mob trackers, delta bases for moves, metadata bundles, hold sets, delivery and motion, as encoded packets, and the player list packets that the host sends"
 version.workspace = true
 edition.workspace = true
 

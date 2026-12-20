@@ -60,13 +60,9 @@ use mcrs_minecraft_network_server::{PingLimits, PlayPings};
 use mcrs_minecraft_protocol::ConnectionState;
 use mcrs_minecraft_protocol::game::ClientboundDisconnect;
 use mcrs_minecraft_protocol::{Encode, Packet, WritePacket, anyhow};
-use mcrs_minecraft_protocol_clientbound::clientbound::{
-    ClientboundPing, ClientboundPlayerInfoUpdate,
-};
-use mcrs_minecraft_protocol_clientbound::player_list::{PlayerListActions, PlayerListEntry};
+use mcrs_minecraft_protocol_clientbound::clientbound::ClientboundPing;
 use mcrs_minecraft_protocol_translation::Transform;
 use mcrs_minecraft_text::Text;
-use std::borrow::Cow;
 use std::mem;
 use tracing::{trace, warn};
 
@@ -111,14 +107,6 @@ pub(crate) fn inbound_held(sessions: Query<&PendingInbound>) -> bool {
     sessions.iter().any(|pending| !pending.0.is_empty())
 }
 
-#[cfg_attr(
-    mcrs_lint,
-    expect(
-        mcrs::alloc_in_tick,
-        reason = "allocates the wire entries only for a player list update, which a join or a leave sends"
-    )
-)]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(1))]
 pub fn bridge_outbound(
     mut messages: ResMut<Messages<OutboundPlayerPacket>>,
     anchors: Res<SessionAnchors>,
@@ -321,10 +309,10 @@ const MAX_UNSENT_BYTES: usize = 256 * 1024 * 1024;
     mcrs_lint,
     expect(
         mcrs::alloc_in_tick,
-        reason = "allocates only for a player list update, which a join or a leave sends, and for the disconnect text of a timed out connection: the wire entries and the translated text"
+        reason = "allocates only for the disconnect text of a timed out connection"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(5))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(4))]
 pub fn dispatch_encode(
     mut players: Writers,
     mut commands: Commands,
@@ -634,6 +622,7 @@ fn write_payload<W: WritePacket>(sink: &mut W, data: PacketPayload) -> anyhow::R
         PacketPayload::PlayerAbilities(p) => sink.write_packet_fallible(&p),
         PacketPayload::ChunkLoad { .. }
         | PacketPayload::Commands(_)
+        | PacketPayload::PlayerInfo(_)
         | PacketPayload::Replication(_)
         | PacketPayload::OwnEntityState(_) => {
             anyhow::bail!("a serialized packet reached the encoder")
@@ -645,26 +634,6 @@ fn write_payload<W: WritePacket>(sink: &mut W, data: PacketPayload) -> anyhow::R
         PacketPayload::OpLevelEntityEvent(p) => sink.write_packet_fallible(&p),
         PacketPayload::SetChunkCacheCenter(p) => sink.write_packet_fallible(&p),
         PacketPayload::SetChunkCacheRadius(p) => sink.write_packet_fallible(&p),
-        PacketPayload::PlayerInfoUpdate { entries } => {
-            let wire_entries: Vec<PlayerListEntry<'_>> = entries
-                .iter()
-                .map(|e| PlayerListEntry {
-                    player_uuid: e.player_uuid,
-                    username: e.username.as_str(),
-                    game_mode: e.game_mode,
-                    listed: e.listed,
-                    ..Default::default()
-                })
-                .collect();
-            sink.write_packet_fallible(&ClientboundPlayerInfoUpdate {
-                actions: PlayerListActions::new()
-                    .with_add_player(true)
-                    .with_update_game_mode(true)
-                    .with_update_listed(true),
-                entries: Cow::Borrowed(&wire_entries),
-            })
-        }
-        PacketPayload::TabList(p) => sink.write_packet_fallible(&p),
         PacketPayload::PlayerPosition(p) => sink.write_packet_fallible(&p),
         PacketPayload::SystemChat(p) => sink.write_packet_fallible(&p),
         PacketPayload::CommandSuggestions(p) => sink.write_packet_fallible(&p),
@@ -940,6 +909,7 @@ mod tests {
 
     use bytes::Bytes;
     use mcrs_minecraft_engine_session::PlayerSession;
+    use mcrs_minecraft_game_mode::GameMode;
 
     fn spawn_dim(world: &mut World) -> Entity {
         let dim = world.spawn_empty().id();
@@ -1003,6 +973,7 @@ mod tests {
             .resource_mut::<Messages<OutboundPlayerAttached>>()
             .write(OutboundPlayerAttached {
                 session: PlayerSession(3),
+                game_mode: GameMode::Survival,
             });
         run(&mut world, bridge_player_attach);
         run(&mut world, forward_pending_inbound);
@@ -1126,6 +1097,7 @@ mod tests {
             .resource_mut::<Messages<OutboundPlayerAttached>>()
             .write(OutboundPlayerAttached {
                 session: PlayerSession(999),
+                game_mode: GameMode::Survival,
             });
 
         run(&mut world, bridge_player_attach);

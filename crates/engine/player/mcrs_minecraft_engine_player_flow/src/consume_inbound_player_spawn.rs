@@ -7,7 +7,6 @@ use crate::op_level::AnnouncedOpLevel;
 use crate::persistence;
 use crate::persistence::PersistedSnapshotExt;
 use bevy_ecs::bundle::Bundle;
-use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::{MessageReader, MessageWriter};
 use bevy_ecs::prelude::{Commands, Query, Res, SystemSet, With};
@@ -16,7 +15,7 @@ use bevy_ecs::world::World;
 use bevy_math::DVec3;
 use mcrs_minecraft_dimension_key::registry_keys::Dimension as DimensionKey;
 use mcrs_minecraft_engine_bus::{
-    GameTime, OutboundPlayerPacket, PacketPayload, PlayerInfoEntry, set_time_payload, to,
+    GameTime, OutboundPlayerPacket, PacketPayload, set_time_payload, to,
 };
 use mcrs_minecraft_engine_column_lifecycle::SimulationDistance;
 use mcrs_minecraft_engine_dimension::{Dimension, DimensionTypeId, GameRules, InDimension};
@@ -42,9 +41,6 @@ use mcrs_minecraft_protocol_clientbound::clientbound::{
 use mcrs_minecraft_protocol_field::player::PlayerSpawnInfo;
 use mcrs_minecraft_resource::ResourceKeyBuf;
 use tracing::{debug, info};
-
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub struct AnnounceJoin;
 
 #[derive(Bundle, Default)]
 struct PlayerBundle {
@@ -165,17 +161,6 @@ pub(crate) fn consume_inbound_player_spawn(
                     .is_none_or(|rules| !rules.is_on(GameRule::ImmediateRespawn)),
             ),
         ));
-        packet_writer.write(to(
-            session,
-            PacketPayload::PlayerInfoUpdate {
-                entries: vec![PlayerInfoEntry {
-                    player_uuid: profile.id,
-                    username: profile.username.clone(),
-                    game_mode: default_game_mode.0,
-                    listed: true,
-                }],
-            },
-        ));
         let overridden = spawn_override.is_some();
         enter_level_packets(
             session,
@@ -210,7 +195,10 @@ pub(crate) fn consume_inbound_player_spawn(
             session,
             level: op_level,
         });
-        attached.write(OutboundPlayerAttached { session });
+        attached.write(OutboundPlayerAttached {
+            session,
+            game_mode: persistence::saved_game_mode(&spawn.snapshot).unwrap_or(default_game_mode.0),
+        });
     }
 }
 
@@ -294,7 +282,6 @@ fn spawn_player_entity(
                 ..Default::default()
             },
             SentChunkView::default(),
-            AnnounceJoin,
             Owner(spawn.session),
             profile,
         ))

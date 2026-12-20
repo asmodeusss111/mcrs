@@ -4,7 +4,9 @@ use mcrs_minecraft_engine_bus::{OutboundPlayerPacket, PacketPayload, to};
 use mcrs_minecraft_engine_damage::Health;
 use mcrs_minecraft_engine_packet_events::Received;
 use mcrs_minecraft_engine_session::Owner;
-use mcrs_minecraft_engine_shared::{AnnounceOpLevel, AnswerOpLevel, PlayerFlying, PlayerOpLevel};
+use mcrs_minecraft_engine_shared::{
+    AnnounceOpLevel, AnswerOpLevel, OutboundGameMode, PlayerFlying, PlayerOpLevel,
+};
 use mcrs_minecraft_game_mode::{GameMode, PlayerGameMode};
 use mcrs_minecraft_protocol_clientbound::GameEventKind;
 use mcrs_minecraft_protocol_clientbound::clientbound::{
@@ -26,6 +28,7 @@ pub struct GameModePlugin;
 
 impl Plugin for GameModePlugin {
     fn build(&self, app: &mut App) {
+        app.add_message::<OutboundGameMode>();
         app.add_observer(handle_change_game_mode)
             .add_observer(handle_player_abilities);
         app.configure_sets(
@@ -106,6 +109,7 @@ fn send_game_mode(
         Changed<PlayerGameMode>,
     >,
     mut writer: MessageWriter<OutboundPlayerPacket>,
+    mut listed_modes: MessageWriter<OutboundGameMode>,
 ) {
     for (mode, listed, mut flying, &Owner(session)) in &mut players {
         if !listed
@@ -114,6 +118,10 @@ fn send_game_mode(
         {
             continue;
         }
+        listed_modes.write(OutboundGameMode {
+            session,
+            game_mode: mode.0,
+        });
         let abilities = abilities(mode.0, *flying);
         flying.set_if_neq(PlayerFlying(abilities.flying));
         writer.write(to(

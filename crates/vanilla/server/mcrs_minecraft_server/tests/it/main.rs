@@ -75,6 +75,7 @@ mod player {
     mod inventory;
     mod own_attributes;
     mod player_attack;
+    mod player_list;
     mod player_pose;
     mod respawn;
     mod sprint_attribute;

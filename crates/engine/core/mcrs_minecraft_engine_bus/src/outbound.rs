@@ -1,11 +1,8 @@
-use alloc::string::String;
 use alloc::vec::Vec;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::message::{Message, MessageWriter};
 use bytes::{BufMut, Bytes, BytesMut};
 use mcrs_minecraft_engine_session::PlayerSession;
-use mcrs_minecraft_game_mode::GameMode;
-use mcrs_minecraft_protocol::uuid::Uuid;
 use mcrs_minecraft_protocol::{Encode, Packet};
 use mcrs_minecraft_protocol_clientbound::clientbound::{
     ClientboundBlockChangedAck, ClientboundBlockDestruction, ClientboundBlockEvent,
@@ -18,7 +15,7 @@ use mcrs_minecraft_protocol_clientbound::clientbound::{
     ClientboundPlayerLookAt, ClientboundPlayerPosition, ClientboundRespawn,
     ClientboundSectionBlocksUpdate, ClientboundSetChunkCacheCenter, ClientboundSetCursorItem,
     ClientboundSetHealth, ClientboundSetHeldSlot, ClientboundSetTime, ClientboundSystemChatPacket,
-    ClientboundTabList, ClientboundTickingState, ClientboundTickingStep,
+    ClientboundTickingState, ClientboundTickingStep,
 };
 use mcrs_minecraft_text::Text;
 use mcrs_voxel::ColumnPos;
@@ -95,8 +92,7 @@ pub enum PacketPayload {
     OpLevelEntityEvent(ClientboundEntityEvent),
     SetChunkCacheCenter(ClientboundSetChunkCacheCenter),
     SetChunkCacheRadius(ClientboundChunkCacheRadius),
-    PlayerInfoUpdate { entries: Vec<PlayerInfoEntry> },
-    TabList(ClientboundTabList<'static>),
+    PlayerInfo(Bytes),
     PlayerPosition(ClientboundPlayerPosition),
     PlayerLookAt(ClientboundPlayerLookAt),
     PlayerAbilities(ClientboundPlayerAbilities),
@@ -117,12 +113,4 @@ pub enum PacketPayload {
     SetCursorItem(ClientboundSetCursorItem),
     OpenScreen(ClientboundOpenScreen<'static>),
     ContainerClose(ClientboundContainerClose),
-}
-
-#[derive(Clone, Debug)]
-pub struct PlayerInfoEntry {
-    pub player_uuid: Uuid,
-    pub username: String,
-    pub game_mode: GameMode,
-    pub listed: bool,
 }

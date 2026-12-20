@@ -7,12 +7,14 @@ use crate::column_views::DimColumns;
 use crate::departure_routing;
 use crate::muxer_link::{self, Answers};
 use crate::packet_delivery;
+use crate::player_list;
 use mcrs_minecraft_engine_bridge::{Departing, DimInputs};
 use mcrs_minecraft_engine_channel::{ClientOutput, DimDelivered, ToDim};
 use mcrs_minecraft_engine_player_flow::OrderedPlayer;
 use mcrs_minecraft_engine_shared::OutboundPlayerAttached;
 
 pub fn receive_dim_outputs(world: &mut World) {
+    player_list::announce_departures(world);
     let delivered: Vec<DimDelivered> = world
         .get_resource_mut::<Messages<DimDelivered>>()
         .map(|mut messages| messages.drain().collect())
@@ -37,6 +39,7 @@ pub fn receive_dim_outputs(world: &mut World) {
                 packets,
                 released,
                 attached,
+                game_modes,
                 tiles,
                 orders: ordered,
                 handoffs: handed_off,
@@ -70,6 +73,8 @@ pub fn receive_dim_outputs(world: &mut World) {
                 departing.dim == dim && released.contains(&departing.session)
             });
         }
+        player_list::join(world, &attached, &game_modes);
+        player_list::change_game_modes(world, &game_modes);
         if !attached.is_empty()
             && let Some(mut messages) = world.get_resource_mut::<Messages<OutboundPlayerAttached>>()
         {
@@ -93,6 +98,7 @@ pub fn receive_dim_outputs(world: &mut World) {
         }
     }
     muxer_link::send(world);
+    player_list::remove_departed(world);
     muxer_link::deliver_answers(world, Answers::Ready);
 }
 

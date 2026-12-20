@@ -129,7 +129,6 @@ mod tests {
     };
     use mcrs_minecraft_engine_session::ChunkTrackingView;
     use mcrs_minecraft_entity_key::{EntityId, TileKey};
-    use mcrs_minecraft_game_mode::GameMode;
     use mcrs_minecraft_protocol::uuid::Uuid;
     use mcrs_minecraft_protocol_clientbound::clientbound::ClientboundBlockUpdate;
     use mcrs_minecraft_protocol_field::Hand;
@@ -209,13 +208,10 @@ mod tests {
                             PlayerData::Spawn(PlayerSpawn {
                                 viewer: actor_viewer,
                                 uuid: Uuid::from_u128(1),
-                                username: "Alice".to_owned(),
-                                properties: Vec::new(),
                                 pose: Pose {
                                     position: DVec3::new(0.5, 64.0, 0.5),
                                     look: <_>::default(),
                                 },
-                                game_mode: GameMode::Survival,
                                 attributes: Vec::new(),
                                 entries: PlayerEntries::default(),
                             })

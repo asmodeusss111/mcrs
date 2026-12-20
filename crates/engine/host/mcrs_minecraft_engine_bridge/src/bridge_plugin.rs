@@ -1,20 +1,17 @@
 use bevy_app::{App, FixedPostUpdate, Plugin, Update};
 use bevy_ecs::message::signal_message_update_system;
-use bevy_ecs::query::{Changed, With};
-use bevy_ecs::schedule::common_conditions::{any_component_removed, any_match_filter};
-use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, SingleThreadedExecutor, SystemCondition};
+use bevy_ecs::query::With;
+use bevy_ecs::schedule::common_conditions::any_match_filter;
+use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule, SingleThreadedExecutor};
 use mcrs_minecraft_engine_bus::OutboundPlayerPacket;
 use mcrs_minecraft_engine_connection::BridgeTelemetry;
 use mcrs_minecraft_engine_connection::ServerSideConnection;
-use mcrs_minecraft_engine_host::HostNoticeSystems;
-use mcrs_minecraft_engine_session::SessionPlacement;
 use mcrs_minecraft_engine_shared::{InboundPlayerPacket, OutboundPlayerAttached};
 
 use crate::bridge;
 use crate::bridge_queue::OutboundQueue;
 use crate::dim_inputs::DimInputsPlugin;
 use crate::disconnect::DisconnectProtocolPlugin;
-use crate::online_count;
 
 pub struct BridgePlugin;
 
@@ -56,12 +53,6 @@ impl Plugin for BridgePlugin {
                 bridge::bridge_player_attach
                     .run_if(bridge::messages_pending::<OutboundPlayerAttached>),
                 bridge::forward_pending_inbound.run_if(bridge::inbound_held),
-                online_count::send_online_count
-                    .run_if(
-                        any_match_filter::<Changed<SessionPlacement>>
-                            .or_eager(any_component_removed::<SessionPlacement>),
-                    )
-                    .in_set(HostNoticeSystems::OnlineCount),
             )
                 .chain(),
         );

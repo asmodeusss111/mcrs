@@ -63,9 +63,7 @@ pub(crate) fn payload_kind(payload: &PacketPayload) -> PacketKind {
     match payload {
         PacketPayload::EntityPosSync(_) => PacketKind::EntityMove,
         PacketPayload::Replication(_) => PacketKind::Replication,
-        PacketPayload::PlayerInfoUpdate { .. } | PacketPayload::TabList(_) => {
-            PacketKind::PlayerInfo
-        }
+        PacketPayload::PlayerInfo(_) => PacketKind::PlayerInfo,
         PacketPayload::ChunkLoad { .. }
         | PacketPayload::ChunkUnload(_)
         | PacketPayload::ChunkBatchStart(_)
@@ -99,13 +97,13 @@ impl From<PacketPayload> for QueuedPacket {
         let kind = payload_kind(&payload);
         let changes_prediction = payload_changes_prediction(&payload);
         match payload {
-            PacketPayload::ChunkLoad { packet, .. } | PacketPayload::Commands(packet) => {
-                Self::Encoded(EncodedPacket {
-                    kind,
-                    changes_prediction,
-                    packet,
-                })
-            }
+            PacketPayload::ChunkLoad { packet, .. }
+            | PacketPayload::Commands(packet)
+            | PacketPayload::PlayerInfo(packet) => Self::Encoded(EncodedPacket {
+                kind,
+                changes_prediction,
+                packet,
+            }),
             PacketPayload::Replication(records) => Self::Records(records),
             payload => Self::Payload(payload),
         }

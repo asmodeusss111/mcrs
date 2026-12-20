@@ -251,6 +251,7 @@ fn take_output(world: &mut World) -> DimOutput {
             .extend(released.drain().map(|released| released.session));
     }
     drain_into(world, &mut output.client.attached);
+    drain_into(world, &mut output.client.game_modes);
     output.player_save_failed = world
         .get_resource_mut::<PlayerSaveQueue>()
         .is_some_and(|mut queue| queue.take_failed());

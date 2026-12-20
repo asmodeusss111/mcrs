@@ -12,7 +12,7 @@ mod player_dimension_change;
 mod player_flow_plugin;
 mod player_order;
 
-pub use consume_inbound_player_spawn::{AnnounceJoin, InboundPlayerSpawnSet};
+pub use consume_inbound_player_spawn::InboundPlayerSpawnSet;
 pub use departure::{CarriedPlayer, Departure, PlayerTransfer};
 pub use dimension_change::{Arrival, DimensionChangeError};
 pub use enter_level_packets::enter_level_packets;
