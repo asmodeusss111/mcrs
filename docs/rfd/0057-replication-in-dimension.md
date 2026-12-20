@@ -1,7 +1,7 @@
 # RFD 57: Entity replication inside the dimension world
 
 - Authors: andreypfau
-- State: discussion
+- State: published
 - Labels: engine, network, replication
 
 This RFD moves entity replication from the host into the dimension world. Replication is the
