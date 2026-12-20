@@ -100,11 +100,15 @@ write the rule checks each rule that the step names against the game, with the t
   the same id.
 - **IEN-NET-004.** The pickup of an item comes before its removal.
 
-These statements about the game are not rules yet and are not checked: all players of the
-server are in the tab list; a client drops a player subject whose profile entry did not arrive
-first; the period of the latency update; the update interval of a player subject; join and leave
-messages go to all players; the order of the profile removal and the entity removal at a leave;
-an entity that changes dimension gets a new id.
+- **PLIST-SCP-001, PLIST-JOIN-001, PLIST-JOIN-002, PLIST-JOIN-004.** All players of the server
+  are in the tab list of every client. The profile entry comes before the spawn, and a client
+  drops a player subject whose profile entry did not arrive first.
+- **PLIST-LAT-001.** The latency update has a period of 600 to 601 ticks, for all players at once.
+- **PLIST-JOIN-001, PLIST-DEP-001.** Join and leave messages go to all players. At a leave, the
+  entity removal comes before the profile removal.
+
+These statements about the game are not rules yet and are not checked: the update interval of a
+player subject; an entity that changes dimension gets a new id.
 The step that depends on each one gets a rule first.
 
 ## Proposal
@@ -318,12 +322,12 @@ dimension change changes no entry of the tab list. A respawn in the same world i
 entity leaves the world, and the visibility trigger of the pairing system covers it. The host applies game mode
 changes to the tab list and sends them to all connections.
 
-A client is believed to drop a player subject whose profile entry did not arrive first. No rule
-states this yet. The author proposes this order on one connection: the host writes the entry of
-a new player to every connection at the login, before it forwards the first `DimOutput` that
-holds the spawn of that player. A new connection gets the full list at its login, before its
-first `DimOutput`. At a disconnect, the order of the profile removal and the entity removal waits
-for its rule. A connection is one ordered stream, so the host controls both orders.
+A client drops a player subject whose profile entry did not arrive first (PLIST-JOIN-004). On one
+connection, the host writes the entry of a new player to every connection at the login, before it
+forwards the first `DimOutput` that holds the spawn of that player (PLIST-JOIN-001). A new
+connection gets the full list at its login, before its first `DimOutput` (PLIST-JOIN-002). At a
+disconnect, the entity removal comes before the profile removal (PLIST-DEP-001). A connection is
+one ordered stream, so the host controls both orders.
 
 ### Held columns are a player component
 
@@ -467,9 +471,8 @@ records each difference from the list in the pull request.
    Deletes the policy of `PlayerList` and its use in `EntityCodec`: the roster, the profile entry
    before a spawn, the latency map and its feed through `MuxerLink`, the join and leave messages,
    the nearest-80 policy, the linger, the period of 1200 ticks and the player count in the header.
-   Behaviour: the tab list matches the game. Rules: new rules for the scope of the list, the
-   profile entry before a spawn, the latency period, and the causes and order of join and leave,
-   written first.
+   Behaviour: the tab list matches the game. Rules: `docs/spec/player-list.md`, PLIST-SCP-001 to
+   PLIST-DEP-001.
 3. **All entities in the dimension world.** Mobs, items, falling blocks and players move
    together, so one connection never has entity bytes in two lanes. Add `Viewers`, the last-sent
    component, the entity data entries, the placement epoch, the index, the leave queue, the
