@@ -1,0 +1,3 @@
+auto 100
+chat 300 hello
+chat 340 /msg Bot hey

@@ -1,0 +1,4 @@
+auto 100
+chat 100 ghost
+chat 140 known
+chat 180 update
