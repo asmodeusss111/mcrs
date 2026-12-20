@@ -212,20 +212,22 @@ Provenance: `source_suggested_black_box_confirmed` (experiment PLIST-E1: three
   - A join and a departure do not start the latency period again.
 
 Provenance: `source_suggested_black_box_confirmed` (experiments PLIST-E1 and PLIST-E2: the packets
-come 30.05 seconds apart, with joins and departures between them). Kind: semantic for the
+come about 30 seconds apart, with joins and departures between them). Kind: semantic for the
 packet; unspecified for the exact length of the latency period inside the bound, and for the tick
 at which the first latency period starts. Confidence: high.
 
 ### PLIST-LAT-002: The latency value
 
-- **Inputs:** the round trip of each `keep_alive` that the client answers, in milliseconds.
-- **Behavior:** the latency of a player is 0 before its first answer. At each answer, the new
+- **Inputs:** the round trip of each `keep_alive` that the client answers in the play state, in
+  milliseconds.
+- **Behavior:** the latency of a player starts at 0. At each answer, the new
   latency is (3 × the old latency + the round trip) / 4, rounded down.
 - **Postconditions:** the entry of a join and each packet of PLIST-LAT-001 carry the latency at
   the time of the packet.
 
 Provenance: `source_suggested_black_box_confirmed` (experiment PLIST-E2: with round trips of about
-205 ms, `Obs` has the latency 52 after one answer and 119 after three). Kind: semantic.
+205 ms, `Obs` has the latency 52 after one answer and 119 after three). Kind: semantic for the
+play state; unspecified for the answers in the configuration state.
 Confidence: high.
 
 ---
