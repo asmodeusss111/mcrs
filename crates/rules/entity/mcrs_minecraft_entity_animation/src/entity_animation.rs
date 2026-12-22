@@ -6,7 +6,7 @@ use crate::channel::{Channel, VectorValue};
 use crate::clip::{Clip, ClipBone};
 use crate::entity_query::EntityQuery;
 use crate::instance::Instance;
-use crate::play_list::{Playback, ScriptCache};
+use crate::play_list::{ControllerState, Playback, ScriptCache};
 use crate::play_tree::PlayEntry;
 use crate::pose::{Pose, PoseBone, PoseTarget};
 use crate::pose_binding::PoseBinding;
@@ -116,6 +116,11 @@ impl EntityAnimation {
     #[must_use]
     pub fn summed_weight(&self, rig: &Rig, entry: usize) -> f32 {
         self.playback.summed_weight(rig, entry)
+    }
+
+    #[must_use]
+    pub fn controller_state(&self, rig: &Rig, controller: usize) -> Option<ControllerState> {
+        self.playback.controller_state(rig, controller)
     }
 
     pub fn set_weight(&mut self, entry: usize, weight: f32) {

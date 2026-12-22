@@ -8,6 +8,13 @@ use crate::instance::{Instance, Phase, Step};
 use crate::play_tree::{ControllerInstance, PlayEntry};
 use crate::rig::{Evaluation, Rig};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControllerState {
+    pub state: usize,
+    pub outgoing: Option<usize>,
+    pub incoming: f32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ScriptCache {
     pub inputs: Option<Vec<Option<u64>>>,
@@ -111,6 +118,17 @@ impl Playback {
         self.controllers.get(controller).copied().flatten()
     }
 
+    pub(crate) fn controller_state(&self, rig: &Rig, controller: usize) -> Option<ControllerState> {
+        let running = self.running(controller)?;
+        let instance = rig.tree.instances.get(controller)?;
+        let held = rig.tree.controllers.get(instance.controller)?;
+        Some(ControllerState {
+            state: running.state,
+            outgoing: running.fade.map(|fade| fade.from),
+            incoming: running.factor(held, running.state),
+        })
+    }
+
     pub(crate) fn set_weight(&mut self, entry: usize, weight: f32) {
         let clock = self.clock;
         let Some(instance) = self.instances.get_mut(entry) else {
@@ -176,7 +194,9 @@ impl Playback {
             ) else {
                 return 0.0;
             };
-            weight *= running.factor(controller, state.state);
+            if rig.fade_is_weighted_sum(state.controller) {
+                weight *= running.factor(controller, state.state);
+            }
             at = instance.parent;
         }
         weight

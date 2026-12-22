@@ -1,6 +1,6 @@
-use mcrs_minecraft_pack_file::{
-    ClientEntityFile, DiagnosticKind, FieldCompiler, PackDiagnostic, SCALE_FIELDS,
-};
+use core::ops::Range;
+
+use mcrs_minecraft_pack_file::{ClientEntityFile, FieldCompiler, PackDiagnostic, SCALE_FIELDS};
 use mcrs_molang::{
     Accesses, Expression, QueryRegistry, QuerySlot, Rate, VariableLayout, VariableSlot,
 };
@@ -55,6 +55,7 @@ pub struct Rig {
     pub clips: Vec<Clip>,
     pub animate: Vec<AnimateEntry>,
     pub(crate) tree: PlayTree,
+    pub(crate) weighted_sums: Vec<bool>,
     pub(crate) initialize: Option<Expression>,
     pub(crate) pre_animation: Option<Script>,
     pub(crate) scale: Script,
@@ -116,12 +117,13 @@ impl Rig {
         let scale = Script::new(&compiler, scale);
         let weights = weights_evaluation(&compiler, &animate, &clips, &tree);
         let queries = bindings(&registry, properties);
-        let rig = Self {
+        let mut rig = Self {
             identifier: identifier.into(),
             bones,
             clips,
             animate,
             tree,
+            weighted_sums: Vec::new(),
             initialize,
             pre_animation,
             scale,
@@ -129,17 +131,7 @@ impl Rig {
             layout,
             queries,
         };
-        let approximate = rig.approximate_controllers();
-        if !approximate.is_empty() {
-            diagnostics.push(PackDiagnostic::new(
-                DiagnosticKind::Unsupported,
-                identifier,
-                format!(
-                    "the GPU pose approximates the cross-fade of {}",
-                    approximate.join(", ")
-                ),
-            ));
-        }
+        rig.weighted_sums = rig.classify_fades();
         rig
     }
 
@@ -233,20 +225,71 @@ impl Rig {
 
     #[must_use]
     pub fn fade_is_weighted_sum(&self, controller: usize) -> bool {
-        self.instances()
-            .nth(controller)
-            .is_none_or(|(controller, instance)| self.is_weighted_sum(controller, instance))
+        self.weighted_sums.get(controller).copied().unwrap_or(true)
     }
 
-    fn is_weighted_sum(&self, controller: &Controller, instance: &ControllerInstance) -> bool {
+    #[must_use]
+    pub fn controller_count(&self) -> usize {
+        self.tree.instances.len()
+    }
+
+    #[must_use]
+    pub fn state_entries(&self, controller: usize, state: usize) -> Option<Range<usize>> {
+        let instance = self.tree.instances.get(controller)?;
+        Some(instance.states.get(state)?.clips.clone())
+    }
+
+    #[must_use]
+    pub fn fades_by_shortest_path(&self, controller: usize, state: usize) -> bool {
+        self.tree
+            .instances
+            .get(controller)
+            .and_then(|instance| self.tree.controllers.get(instance.controller))
+            .is_some_and(|controller| controller.shortest_path(state))
+    }
+
+    fn classify_fades(&self) -> Vec<bool> {
+        let mut weighted = vec![true; self.tree.instances.len()];
+        for index in (0..weighted.len()).rev() {
+            let exact = self.is_weighted_sum(index, &weighted);
+            if let Some(held) = weighted.get_mut(index) {
+                *held = exact;
+            }
+        }
+        weighted
+    }
+
+    fn is_weighted_sum(&self, index: usize, weighted: &[bool]) -> bool {
+        let Some(instance) = self.tree.instances.get(index) else {
+            return true;
+        };
+        let Some(controller) = self.tree.controllers.get(instance.controller) else {
+            return true;
+        };
         controller.states.iter().enumerate().all(|(from, state)| {
             state
                 .transitions
                 .iter()
                 .map(|transition| transition.target)
                 .filter(|to| controller.fades(from, *to))
-                .all(|to| self.states_add(instance, [from, to], state.shortest_path))
+                .all(|to| {
+                    !self.holds_blended(index, [from, to], weighted)
+                        && self.states_add(instance, [from, to], state.shortest_path)
+                })
         })
+    }
+
+    fn holds_blended(&self, index: usize, states: [usize; 2], weighted: &[bool]) -> bool {
+        let parent = |controller: usize| self.tree.instances.get(controller)?.parent;
+        weighted
+            .iter()
+            .enumerate()
+            .skip(index + 1)
+            .filter(|(_, weighted)| !**weighted)
+            .any(|(child, _)| {
+                core::iter::successors(parent(child), |at| parent(at.controller))
+                    .any(|at| at.controller == index && states.contains(&at.state))
+            })
     }
 
     fn states_add(
@@ -269,21 +312,11 @@ impl Rig {
                     .get_mut(bone.bone)
                     .is_some_and(|held| core::mem::replace(held, true));
             !(clip.override_previous
+                || bone.relative_to_entity
                 || scales_again
                 || (shortest_path && bone.rotation.is_some())
                 || bone.expressions().any(|value| value.accesses().reads_this))
         })
-    }
-
-    fn approximate_controllers(&self) -> Vec<&str> {
-        let mut names: Vec<&str> = self
-            .instances()
-            .filter(|(controller, instance)| !self.is_weighted_sum(controller, instance))
-            .map(|(controller, _)| controller.identifier.as_str())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        names
     }
 
     fn instances(&self) -> impl Iterator<Item = (&Controller, &ControllerInstance)> {

@@ -342,15 +342,15 @@ fn locals(transforms: &[Affine3A], parents: &[Option<usize>]) -> Vec<Affine3A> {
         .collect()
 }
 
-struct CaseSpec<'a> {
-    tables: &'a DefinitionTables,
-    definition: usize,
-    geometry: usize,
-    entity: &'a PackEntity,
-    inputs: &'a Inputs,
+pub(super) struct CaseSpec<'a> {
+    pub(super) tables: &'a DefinitionTables,
+    pub(super) definition: usize,
+    pub(super) geometry: usize,
+    pub(super) entity: &'a PackEntity,
+    pub(super) inputs: &'a Inputs,
 }
 
-fn write_case(
+pub(super) fn write_case(
     arena: &mut SlotArena,
     spec: &CaseSpec<'_>,
     animation: &mut EntityAnimation,
@@ -504,6 +504,33 @@ pub(super) fn compare_with_cpu<'a>(
     (seen, worst, errors)
 }
 
+pub(super) fn pose_pass(
+    gpu: &support::Gpu,
+    library: &EntityLibrary,
+    arena: &mut SlotArena,
+) -> (EntityGpu, Capacities) {
+    let capacities = Capacities::for_cap(library, 1024);
+    let mut entity_gpu = gpu.entity_gpu(library, capacities, arena.capacity());
+    let upload = arena.take_upload();
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&CommandEncoderDescriptor::default());
+    entity_gpu.upload(&gpu.device, &gpu.queue, &mut encoder, upload.records());
+    let frame = FrameUniform {
+        frustum: [[0.0, 0.0, 0.0, 1.0]; 5],
+        tick: TICK,
+        partial_tick: 0.0,
+        viewport: [854.0, 480.0],
+        view: EntityViews::WORLD.frame_bit(),
+        ..FrameUniform::default()
+    };
+    entity_gpu.write_frame(&gpu.queue, &frame, upload.slot_count);
+    entity_gpu.encode_compute(&mut encoder, None, None);
+    gpu.queue.submit([encoder.finish()]);
+
+    (entity_gpu, capacities)
+}
+
 #[test]
 fn the_gpu_pose_of_each_case_agrees_with_the_cpu_animation() {
     let Some(gpu) = support::Gpu::new() else {
@@ -573,25 +600,7 @@ fn the_gpu_pose_of_each_case_agrees_with_the_cpu_animation() {
         );
     }
 
-    let capacities = Capacities::for_cap(&library, 1024);
-    let mut entity_gpu = gpu.entity_gpu(&library, capacities, arena.capacity());
-    let upload = arena.take_upload();
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&CommandEncoderDescriptor::default());
-    entity_gpu.upload(&gpu.device, &gpu.queue, &mut encoder, upload.records());
-    let frame = FrameUniform {
-        frustum: [[0.0, 0.0, 0.0, 1.0]; 5],
-        tick: TICK,
-        partial_tick: 0.0,
-        viewport: [854.0, 480.0],
-        view: EntityViews::WORLD.frame_bit(),
-        ..FrameUniform::default()
-    };
-    entity_gpu.write_frame(&gpu.queue, &frame, upload.slot_count);
-    entity_gpu.encode_compute(&mut encoder, None, None);
-    gpu.queue.submit([encoder.finish()]);
-
+    let (entity_gpu, capacities) = pose_pass(&gpu, &library, &mut arena);
     let (seen, worst, errors) = compare_with_cpu(&gpu, &entity_gpu, &library, capacities, &slots);
     println!(
         "{}: {seen} cases, worst error {worst:.3} of the tolerance",

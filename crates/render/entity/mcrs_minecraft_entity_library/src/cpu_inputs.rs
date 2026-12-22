@@ -59,6 +59,23 @@ pub fn input_record(
         }
         samples_state |= layout.channels.iter().any(|channel| channel.entry == index);
     }
+    for input in &layout.blends {
+        let Some(running) = animation.controller_state(rig, input.controller) else {
+            continue;
+        };
+        for (at, value) in [
+            (input.state, (running.state + 1) as f32),
+            (
+                input.outgoing,
+                running.outgoing.map_or(0.0, |state| (state + 1) as f32),
+            ),
+            (input.incoming, running.incoming),
+        ] {
+            if let Some(held) = record.get_mut(at) {
+                *held = value;
+            }
+        }
+    }
     for input in &layout.queries {
         if let Some(value) = record.get_mut(input.value) {
             *value = animation
