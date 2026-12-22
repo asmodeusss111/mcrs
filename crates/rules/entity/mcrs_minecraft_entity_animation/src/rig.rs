@@ -7,21 +7,14 @@ use mcrs_molang::{
 
 use crate::clip::Clip;
 use crate::clip_library::ClipLibrary;
+use crate::controller::Controller;
+use crate::controller_library::ControllerLibrary;
 use crate::entity_query::EntityQuery;
+use crate::play_tree::{
+    AnimateEntry, AnimateTarget, CompiledPlay, ControllerInstance, PlayTree, PlayTreeBuilder,
+    compile_controllers,
+};
 use crate::property::PropertyDeclarations;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum AnimateTarget {
-    Clip(usize),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct AnimateEntry {
-    pub short_name: String,
-    pub weight: Expression,
-    pub target: AnimateTarget,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HostQuery {
@@ -35,6 +28,8 @@ pub(crate) struct QueryBindings {
     pub delta_time: Option<QuerySlot>,
     pub anim_time: Option<QuerySlot>,
     pub key_frame_lerp_time: Option<QuerySlot>,
+    pub all_animations_finished: Option<QuerySlot>,
+    pub any_animation_finished: Option<QuerySlot>,
     pub count: usize,
 }
 
@@ -59,6 +54,7 @@ pub struct Rig {
     pub bones: Vec<String>,
     pub clips: Vec<Clip>,
     pub animate: Vec<AnimateEntry>,
+    pub(crate) tree: PlayTree,
     pub(crate) initialize: Option<Expression>,
     pub(crate) pre_animation: Option<Script>,
     pub(crate) scale: Script,
@@ -70,7 +66,8 @@ pub struct Rig {
 impl Rig {
     pub fn compile(
         definition: &ClientEntityFile,
-        library: &ClipLibrary,
+        clip_library: &ClipLibrary,
+        controller_library: &ControllerLibrary,
         properties: &PropertyDeclarations,
         diagnostics: &mut Vec<PackDiagnostic>,
     ) -> Self {
@@ -90,6 +87,8 @@ impl Rig {
             let context = format!("{identifier}/scripts/pre_animation");
             compiler.compile_script(&entries, &context)
         });
+        let controllers =
+            compile_controllers(definition, clip_library, controller_library, &mut compiler);
         let scale: Vec<Expression> = scripts
             .scale
             .iter()
@@ -99,51 +98,49 @@ impl Rig {
                 None => FieldCompiler::constant(1.0),
             })
             .collect();
-        let mut bones: Vec<String> = Vec::new();
-        let mut clips: Vec<Clip> = Vec::new();
-        let mut animate = Vec::with_capacity(scripts.animate.len());
-        for item in &scripts.animate {
-            let context = format!("{identifier}/scripts/animate/{}", item.short_name);
-            let Some(target) = resolve(
-                definition,
-                library,
-                &item.short_name,
-                Resolved {
-                    clips: &mut clips,
-                    bones: &mut bones,
-                },
-                &mut compiler,
-                &context,
-            ) else {
-                continue;
-            };
-            let weight = match &item.weight {
-                Some(json) => compiler.compile(json, &context),
-                None => FieldCompiler::constant(1.0),
-            };
-            animate.push(AnimateEntry {
-                short_name: item.short_name.clone(),
-                weight,
-                target,
-            });
-        }
+        let CompiledPlay {
+            bones,
+            clips,
+            animate,
+            tree,
+        } = PlayTreeBuilder::new(
+            definition,
+            clip_library,
+            controller_library,
+            &mut compiler,
+            controllers,
+        )
+        .build();
         let pre_animation =
             pre_animation.map(|expression| Script::new(&compiler, vec![expression]));
         let scale = Script::new(&compiler, scale);
-        let weights = weights_evaluation(&compiler, &animate, &clips);
+        let weights = weights_evaluation(&compiler, &animate, &clips, &tree);
         let queries = bindings(&registry, properties);
-        Self {
+        let rig = Self {
             identifier: identifier.into(),
             bones,
             clips,
             animate,
+            tree,
             initialize,
             pre_animation,
             scale,
             weights,
             layout,
             queries,
+        };
+        let approximate = rig.approximate_controllers();
+        if !approximate.is_empty() {
+            diagnostics.push(PackDiagnostic::new(
+                DiagnosticKind::Unsupported,
+                identifier,
+                format!(
+                    "the GPU pose approximates the cross-fade of {}",
+                    approximate.join(", ")
+                ),
+            ));
         }
+        rig
     }
 
     #[must_use]
@@ -155,9 +152,9 @@ impl Rig {
 
     #[must_use]
     pub fn entry(&self, short_name: &str) -> Option<usize> {
-        self.animate
-            .iter()
-            .position(|entry| entry.short_name.eq_ignore_ascii_case(short_name))
+        self.animate.iter().position(|entry| {
+            entry.state.is_none() && entry.short_name.eq_ignore_ascii_case(short_name)
+        })
     }
 
     #[must_use]
@@ -177,6 +174,12 @@ impl Rig {
         if bindings.key_frame_lerp_time == Some(slot) {
             return Some(EntityQuery::KeyFrameLerpTime);
         }
+        if bindings.all_animations_finished == Some(slot) {
+            return Some(EntityQuery::AllAnimationsFinished);
+        }
+        if bindings.any_animation_finished == Some(slot) {
+            return Some(EntityQuery::AnyAnimationFinished);
+        }
         bindings
             .host
             .iter()
@@ -195,7 +198,12 @@ impl Rig {
     pub fn variable_changes_only_on_ticks(&self, slot: VariableSlot) -> bool {
         let writes =
             |expression: &Expression| expression.accesses().variables_written.contains(&slot);
-        if self.playback_expressions().any(writes) {
+        let mut set = self
+            .tree
+            .controllers
+            .iter()
+            .flat_map(Controller::set_variables);
+        if self.playback_expressions().any(writes) || set.any(|held| held == slot) {
             return false;
         }
         let Some(script) = &self.pre_animation else {
@@ -210,6 +218,83 @@ impl Rig {
                 self.inputs_change_only_on_ticks(queries, variables)
             }
         }
+    }
+
+    #[must_use]
+    pub fn controllers_change_only_on_ticks(&self) -> bool {
+        self.instances().all(|(controller, instance)| {
+            controller
+                .states
+                .iter()
+                .all(|state| state.transitions.is_empty())
+                && self.changes_only_on_ticks(&instance.weight)
+        })
+    }
+
+    #[must_use]
+    pub fn fade_is_weighted_sum(&self, controller: usize) -> bool {
+        self.instances()
+            .nth(controller)
+            .is_none_or(|(controller, instance)| self.is_weighted_sum(controller, instance))
+    }
+
+    fn is_weighted_sum(&self, controller: &Controller, instance: &ControllerInstance) -> bool {
+        controller.states.iter().enumerate().all(|(from, state)| {
+            state
+                .transitions
+                .iter()
+                .map(|transition| transition.target)
+                .filter(|to| controller.fades(from, *to))
+                .all(|to| self.states_add(instance, [from, to], state.shortest_path))
+        })
+    }
+
+    fn states_add(
+        &self,
+        instance: &ControllerInstance,
+        states: [usize; 2],
+        shortest_path: bool,
+    ) -> bool {
+        let clip_bones = || {
+            states
+                .into_iter()
+                .flat_map(|state| instance.clips(state))
+                .filter_map(|entry| self.entry_clip(entry))
+                .flat_map(|clip| clip.bones.iter().map(move |bone| (clip, bone)))
+        };
+        let mut scaled = vec![false; self.bones.len()];
+        clip_bones().all(|(clip, bone)| {
+            let scales_again = bone.scale.is_some()
+                && scaled
+                    .get_mut(bone.bone)
+                    .is_some_and(|held| core::mem::replace(held, true));
+            !(clip.override_previous
+                || scales_again
+                || (shortest_path && bone.rotation.is_some())
+                || bone.expressions().any(|value| value.accesses().reads_this))
+        })
+    }
+
+    fn approximate_controllers(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self
+            .instances()
+            .filter(|(controller, instance)| !self.is_weighted_sum(controller, instance))
+            .map(|(controller, _)| controller.identifier.as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    fn instances(&self) -> impl Iterator<Item = (&Controller, &ControllerInstance)> {
+        self.tree.instances.iter().filter_map(|instance| {
+            Some((self.tree.controllers.get(instance.controller)?, instance))
+        })
+    }
+
+    pub(crate) fn entry_clip(&self, entry: usize) -> Option<&Clip> {
+        let AnimateTarget::Clip(clip) = self.animate.get(entry)?.target;
+        self.clips.get(clip)
     }
 
     fn inputs_change_only_on_ticks(
@@ -231,58 +316,13 @@ impl Rig {
             .clips
             .iter()
             .flat_map(|clip| clip.play_expressions().chain(clip.channel_expressions()));
-        self.scale.expressions.iter().chain(weights).chain(clips)
+        self.scale
+            .expressions
+            .iter()
+            .chain(weights)
+            .chain(clips)
+            .chain(self.tree.expressions())
     }
-}
-
-struct Resolved<'a> {
-    clips: &'a mut Vec<Clip>,
-    bones: &'a mut Vec<String>,
-}
-
-fn resolve(
-    definition: &ClientEntityFile,
-    library: &ClipLibrary,
-    short_name: &str,
-    resolved: Resolved<'_>,
-    compiler: &mut FieldCompiler<'_>,
-    context: &str,
-) -> Option<AnimateTarget> {
-    let Resolved { clips, bones } = resolved;
-    let Some(identifier) = definition.animation(short_name) else {
-        compiler.report(
-            DiagnosticKind::ContentError,
-            context,
-            "the short name is not in `animations`",
-        );
-        return None;
-    };
-    if let Some(index) = clips.iter().position(|clip| clip.identifier == identifier) {
-        return Some(AnimateTarget::Clip(index));
-    }
-    if let Some(object) = library.get(identifier) {
-        let clip = Clip::compile(identifier, object, compiler, |bone| intern(bones, bone));
-        clips.push(clip);
-        return Some(AnimateTarget::Clip(clips.len() - 1));
-    }
-    let (kind, message) = if identifier.starts_with("controller.") {
-        (
-            DiagnosticKind::Unsupported,
-            "animation controllers are not played yet",
-        )
-    } else {
-        (DiagnosticKind::ContentError, "no clip has this identifier")
-    };
-    compiler.report(kind, context, format!("{message}: {identifier}"));
-    None
-}
-
-fn intern(bones: &mut Vec<String>, name: &str) -> usize {
-    if let Some(index) = bones.iter().position(|bone| bone == name) {
-        return index;
-    }
-    bones.push(name.into());
-    bones.len() - 1
 }
 
 fn bindings(registry: &QueryRegistry, properties: &PropertyDeclarations) -> QueryBindings {
@@ -303,6 +343,8 @@ fn bindings(registry: &QueryRegistry, properties: &PropertyDeclarations) -> Quer
             EntityQuery::DeltaTime => bindings.delta_time = Some(slot),
             EntityQuery::AnimTime => bindings.anim_time = Some(slot),
             EntityQuery::KeyFrameLerpTime => bindings.key_frame_lerp_time = Some(slot),
+            EntityQuery::AllAnimationsFinished => bindings.all_animations_finished = Some(slot),
+            EntityQuery::AnyAnimationFinished => bindings.any_animation_finished = Some(slot),
             query if query.is_animation_supplied() => {}
             query => bindings.host.push(HostQuery { slot, query }),
         }
@@ -314,16 +356,21 @@ fn weights_evaluation(
     compiler: &FieldCompiler<'_>,
     animate: &[AnimateEntry],
     clips: &[Clip],
+    tree: &PlayTree,
 ) -> Evaluation {
-    let evaluation = Evaluation::of(compiler, animate.iter().map(|entry| &entry.weight));
+    let plain = animate.iter().filter(|entry| entry.state.is_none());
+    let evaluation = Evaluation::of(compiler, plain.map(|entry| &entry.weight));
     let Evaluation::OnChange { variables, .. } = &evaluation else {
         return evaluation;
     };
     let changes_between_weights = clips
         .iter()
         .flat_map(Clip::play_expressions)
-        .flat_map(|expression| &expression.accesses().variables_written)
-        .any(|slot| variables.contains(slot));
+        .chain(tree.expressions())
+        .chain(animate.iter().map(|entry| &entry.weight))
+        .flat_map(|expression| expression.accesses().variables_written.iter().copied())
+        .chain(tree.controllers.iter().flat_map(Controller::set_variables))
+        .any(|slot| variables.contains(&slot));
     if changes_between_weights {
         Evaluation::EveryFrame
     } else {

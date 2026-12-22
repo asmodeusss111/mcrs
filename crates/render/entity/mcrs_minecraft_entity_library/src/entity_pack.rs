@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use mcrs_minecraft_entity_animation::{ClipLibrary, PropertyDeclarations, Rig};
+use mcrs_minecraft_entity_animation::{ClipLibrary, ControllerLibrary, PropertyDeclarations, Rig};
 use mcrs_minecraft_entity_geometry::{Diagnostic, Geometry, GeometryFile, resolve_parents};
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_minecraft_pack_file::ClientEntityFile;
@@ -38,6 +38,7 @@ impl EntityPack {
     ) -> Self {
         let mut pack = Self::default();
         let mut clips = ClipLibrary::new();
+        let mut animation_controllers = ControllerLibrary::new();
         let mut controllers = RenderControllerLibrary::new();
         let mut read: Vec<Geometry> = Vec::new();
         let mut geometry_paths: HashMap<String, &str> = HashMap::new();
@@ -45,6 +46,10 @@ impl EntityPack {
         for (path, text) in files {
             if path.starts_with("animations/") {
                 if let Err(error) = clips.add_file(text) {
+                    pack.diagnostics.push(format!("{path}: {error}"));
+                }
+            } else if path.starts_with("animation_controllers/") {
+                if let Err(error) = animation_controllers.add_file(text) {
                     pack.diagnostics.push(format!("{path}: {error}"));
                 }
             } else if path.starts_with("render_controllers/") {
@@ -73,7 +78,13 @@ impl EntityPack {
                 }
             };
             let mut diagnostics = Vec::new();
-            let rig = Rig::compile(&resources, &clips, properties, &mut diagnostics);
+            let rig = Rig::compile(
+                &resources,
+                &clips,
+                &animation_controllers,
+                properties,
+                &mut diagnostics,
+            );
             let compiled =
                 RenderControllers::compile(&resources, &controllers, properties, &mut diagnostics);
             pack.diagnostics.extend(

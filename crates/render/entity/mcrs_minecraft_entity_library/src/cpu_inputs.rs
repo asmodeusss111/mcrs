@@ -39,14 +39,13 @@ pub fn input_record(
         let (Some(clip), Some(instance)) = (clip, animation.instance(index)) else {
             continue;
         };
-        let plays = instance.weight.is_finite()
-            && instance.weight != 0.0
-            && instance.sample_time(clip).is_some();
+        let weight = animation.summed_weight(rig, index);
+        let plays = weight.is_finite() && weight != 0.0 && instance.sample_time(clip).is_some();
         if !plays {
             continue;
         }
         if let Some(value) = inputs.weight.and_then(|at| record.get_mut(at)) {
-            *value = instance.weight;
+            *value = weight;
         }
         let time = match inputs.time {
             ClipTime::Start(at) => Some((at, clock - instance.time * 20.0)),
@@ -71,10 +70,7 @@ pub fn input_record(
     for input in &layout.variables {
         if let Some(value) = record.get_mut(input.value) {
             *value = animation
-                .variables()
-                .get(input.slot)
-                .and_then(|raw| u32::try_from(raw).ok())
-                .map(f32::from_bits)
+                .variable_number(input.slot)
                 .filter(|number| number.is_finite())
                 .unwrap_or(0.0);
         }

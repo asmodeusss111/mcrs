@@ -33,6 +33,16 @@ pub struct Clip {
     pub bones: Vec<ClipBone>,
 }
 
+impl ClipBone {
+    pub(crate) fn expressions(&self) -> impl Iterator<Item = &Expression> {
+        [&self.rotation, &self.position, &self.scale]
+            .into_iter()
+            .flatten()
+            .flat_map(|channel| &channel.keyframes)
+            .flat_map(|key| key.pre.axes().into_iter().chain(key.post.axes()))
+    }
+}
+
 impl Clip {
     pub(crate) fn play_expressions(&self) -> impl Iterator<Item = &Expression> {
         let time_update = match &self.time_update {
@@ -45,12 +55,7 @@ impl Clip {
     }
 
     pub(crate) fn channel_expressions(&self) -> impl Iterator<Item = &Expression> {
-        self.bones
-            .iter()
-            .flat_map(|bone| [&bone.rotation, &bone.position, &bone.scale])
-            .flatten()
-            .flat_map(|channel| &channel.keyframes)
-            .flat_map(|key| key.pre.axes().into_iter().chain(key.post.axes()))
+        self.bones.iter().flat_map(ClipBone::expressions)
     }
 
     pub(crate) fn compile(

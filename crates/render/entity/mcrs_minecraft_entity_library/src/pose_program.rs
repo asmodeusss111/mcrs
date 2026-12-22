@@ -87,6 +87,7 @@ impl InputLayout {
             .iter()
             .any(|input| !rig.variable_changes_only_on_ticks(input.slot))
             || !self.channels.is_empty()
+            || !rig.controllers_change_only_on_ticks()
             || self.entries.len() != rig.animate.len()
             || rig
                 .animate
@@ -652,8 +653,10 @@ fn input_layout(
             written_in_channels,
             &mut scan,
         );
-        needs_input |=
-            !has_constant_weight(&entry.weight, &clip.blend_weight) || has_start_delay || cpu_time;
+        needs_input |= entry.state.is_some()
+            || !has_constant_weight(&entry.weight, &clip.blend_weight)
+            || has_start_delay
+            || cpu_time;
         plans.push(Some(EntryPlan {
             cpu_time,
             reads_time,

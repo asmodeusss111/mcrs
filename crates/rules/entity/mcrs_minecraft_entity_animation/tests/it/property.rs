@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    ClipLibrary, EntityAnimation, EntityProperties, EntityQuery, Pose, PoseBinding, PoseBone,
-    PropertyDeclarations, PropertyError, PropertyKind, QuerySource, Rig,
+    ClipLibrary, ControllerLibrary, EntityAnimation, EntityProperties, EntityQuery, Pose,
+    PoseBinding, PoseBone, PropertyDeclarations, PropertyError, PropertyKind, QuerySource, Rig,
 };
 use mcrs_minecraft_entity_geometry::GeometryFile;
 use mcrs_minecraft_pack_file::{ClientEntityFile, DiagnosticKind};
@@ -57,7 +57,13 @@ fn a_channel_reads_each_property_at_its_declared_rate() -> Result<(), PropertyEr
     library.add_file(ANIMATIONS).unwrap();
     let definition = ClientEntityFile::parse(DEFINITION).unwrap();
     let mut diagnostics = Vec::new();
-    let rig = Rig::compile(&definition, &library, &declarations, &mut diagnostics);
+    let rig = Rig::compile(
+        &definition,
+        &library,
+        &ControllerLibrary::new(),
+        &declarations,
+        &mut diagnostics,
+    );
     let kinds: Vec<DiagnosticKind> = diagnostics.iter().map(|found| found.kind).collect();
     assert_eq!(kinds, [DiagnosticKind::LoadWarning], "{diagnostics:#?}");
     let file: GeometryFile = GEOMETRY.parse().unwrap();

@@ -12,14 +12,23 @@ use std::path::PathBuf;
 
 const WORKSPACE_ROOT: &str = "../../../..";
 
-const FOLDERS: [&str; 4] = ["entity", "animations", "geometry", "render_controllers"];
+const FOLDERS: [&str; 5] = [
+    "entity",
+    "animations",
+    "animation_controllers",
+    "geometry",
+    "render_controllers",
+];
 
 fn main() {
     let root = PathBuf::from(WORKSPACE_ROOT).join("assets/mcrs/entity");
+    println!("cargo::rerun-if-changed={}", root.display());
     let mut files = Vec::new();
     for folder in FOLDERS {
         let directory = root.join(folder);
-        println!("cargo::rerun-if-changed={}", directory.display());
+        if !directory.exists() {
+            continue;
+        }
         for entry in std::fs::read_dir(&directory).unwrap() {
             let path = entry.unwrap().path();
             if path

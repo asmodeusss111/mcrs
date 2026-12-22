@@ -1,11 +1,11 @@
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    ClipLibrary, EntityAnimation, EntityQuery, Pose, PoseBinding, PoseBone, PropertyDeclarations,
-    QuerySource, Rig,
+    ClipLibrary, ControllerLibrary, EntityAnimation, EntityQuery, Pose, PoseBinding, PoseBone,
+    PropertyDeclarations, QuerySource, Rig,
 };
 use mcrs_minecraft_entity_geometry::GeometryFile;
 use mcrs_minecraft_entity_model::BakedGeometry;
-use mcrs_minecraft_pack_file::ClientEntityFile;
+use mcrs_minecraft_pack_file::{ClientEntityFile, PackDiagnostic};
 use mcrs_molang::Value;
 use mcrs_molang_vm::ScalarVm;
 
@@ -28,51 +28,74 @@ impl QuerySource for Inputs {
     }
 }
 
-struct Fixture {
-    rig: Rig,
+pub(crate) struct Fixture {
+    pub rig: Rig,
+    pub diagnostics: Vec<PackDiagnostic>,
     geometry: BakedGeometry,
-    entity: EntityAnimation,
+    pub entity: EntityAnimation,
     vm: ScalarVm,
 }
 
 impl Fixture {
     fn new(scripts: &str, animations: &str) -> Self {
+        let fixture = Self::with_controllers(scripts, animations, "{}");
+        assert!(fixture.diagnostics.is_empty(), "{:#?}", fixture.diagnostics);
+        fixture
+    }
+
+    pub(crate) fn with_controllers(scripts: &str, animations: &str, controllers: &str) -> Self {
+        let names: Vec<String> = ["a", "b", "c", "main", "inner"]
+            .iter()
+            .map(|name| format!(r#""{name}": "animation.test.{name}""#))
+            .collect();
+        let names = format!("{{{}}}", names.join(","));
+        Self::with_animations(scripts, &names, animations, controllers)
+    }
+
+    pub(crate) fn with_animations(
+        scripts: &str,
+        names: &str,
+        animations: &str,
+        controllers: &str,
+    ) -> Self {
         let mut library = ClipLibrary::new();
         library
             .add_file(&format!(
                 r#"{{"format_version": "1.8.0", "animations": {animations}}}"#
             ))
             .unwrap();
-        let names: Vec<String> = ["a", "b", "c"]
-            .iter()
-            .map(|name| format!(r#""{name}": "animation.test.{name}""#))
-            .collect();
+        let mut controller_library = ControllerLibrary::new();
+        controller_library
+            .add_file(&format!(
+                r#"{{"format_version": "1.10.0", "animation_controllers": {controllers}}}"#
+            ))
+            .unwrap();
         let definition = ClientEntityFile::parse(&format!(
             r#"{{"format_version": "1.10.0", "minecraft:client_entity": {{"description": {{
-                "identifier": "test", "animations": {{{}}}, "scripts": {scripts}}}}}}}"#,
-            names.join(", ")
+                "identifier": "test", "animations": {names}, "scripts": {scripts}}}}}}}"#
         ))
         .unwrap();
         let mut diagnostics = Vec::new();
         let rig = Rig::compile(
             &definition,
             &library,
+            &controller_library,
             &PropertyDeclarations::default(),
             &mut diagnostics,
         );
-        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let file: GeometryFile = GEOMETRY.parse().unwrap();
         let geometry = file.geometries[0].bake(&mut Vec::new()).unwrap();
         let entity = EntityAnimation::new(&rig, 0);
         Self {
             rig,
+            diagnostics,
             geometry,
             entity,
             vm: ScalarVm::new(),
         }
     }
 
-    fn frame(&mut self, clock: f32, baby: bool) -> [Vec3; 3] {
+    pub(crate) fn frame(&mut self, clock: f32, baby: bool) -> [Vec3; 3] {
         let inputs = Inputs {
             life_time: clock / 20.0,
             baby,
@@ -93,10 +116,9 @@ impl Fixture {
         ]
     }
 
-    fn variable(&self, name: &str) -> Option<f32> {
+    pub(crate) fn variable(&self, name: &str) -> Option<f32> {
         let slot = self.rig.layout().slot(name)?;
-        let raw = self.entity.variables().get(slot)?;
-        Some(f32::from_bits(raw as u32))
+        self.entity.variable_number(slot)
     }
 }
 

@@ -674,7 +674,11 @@ pub(crate) fn write_inputs(
         arena: &mut arena,
     };
     for (entity, slot, mut animation, recorded, run, properties, inputs) in &mut queries.p0() {
-        if rebuilt || *run == TickRun::Ticks || dirty_frame.contains(entity) {
+        if rebuilt
+            || *run == TickRun::Ticks
+            || animation.0.is_unsettled()
+            || dirty_frame.contains(entity)
+        {
             write_entity_input(
                 &mut writers,
                 slot,
@@ -907,6 +911,50 @@ mod tests {
         *app.world_mut().get_mut::<TickRun>(entity).unwrap() = TickRun::Ticks;
         assert!(evaluates_in_next_frame(&mut app, entity));
         assert!(evaluates_in_next_frame(&mut app, entity));
+    }
+
+    #[test]
+    fn a_stopped_entity_runs_a_chain_of_transitions_and_then_settles() {
+        const ENTITY: &str = r#"{"minecraft:client_entity": {"description": {"identifier": "minecraft:pig",
+            "geometry": {"default": "geometry.chain"}, "textures": {"default": "chain"},
+            "animations": {"a": "animation.chain.a", "main": "controller.animation.chain"},
+            "scripts": {"animate": ["main"]},
+            "render_controllers": ["controller.render.chain"]}}}"#;
+        const GEOMETRY: &str = r#"{"format_version": "1.12.0", "minecraft:geometry": [{
+            "description": {"identifier": "geometry.chain", "texture_width": 16, "texture_height": 16},
+            "bones": [{"name": "body", "pivot": [0, 0, 0]}]}]}"#;
+        const RENDER: &str = r#"{"render_controllers": {"controller.render.chain": {
+            "geometry": "Geometry.default", "textures": ["Texture.default"]}}}"#;
+        const ANIMATIONS: &str = r#"{"format_version": "1.8.0", "animations": {"animation.chain.a": {
+            "loop": true, "bones": {"body": {"rotation": ["q.life_time", 0, 0]}}}}}"#;
+        const CONTROLLERS: &str = r#"{"format_version": "1.10.0", "animation_controllers": {
+            "controller.animation.chain": {"states": {
+                "default": {"animations": ["a"], "transitions": [{"second": "q.all_animations_finished"}]},
+                "second": {"transitions": [{"third": "q.all_animations_finished"}]},
+                "third": {}}}}}"#;
+        let pack = EntityPack::load(
+            [
+                ("entity/pig.entity.json", ENTITY),
+                ("geometry/chain.json", GEOMETRY),
+                ("render_controllers/chain.json", RENDER),
+                ("animations/chain.json", ANIMATIONS),
+                ("animation_controllers/chain.json", CONTROLLERS),
+            ],
+            &PropertyDeclarations::default(),
+        );
+        assert!(pack.diagnostics.is_empty(), "{:?}", pack.diagnostics);
+        let mut app = test_app(pack);
+        let entity = app
+            .world_mut()
+            .spawn((living_entity(EntityType::Pig), TickRun::Stopped))
+            .id();
+        app.update();
+        let evaluations = [(); 4].map(|()| evaluates_in_next_frame(&mut app, entity));
+        assert_eq!(evaluations, [true, true, true, false]);
+        let animation = &app.world().get::<CpuAnimation>(entity).unwrap().0;
+        let rig = &app.world().resource::<EntityAssets>().pack.entities[0].rig;
+        let state = animation.controller_state(rig, 0).map(|held| held.state);
+        assert_eq!(state, Some(2));
     }
 
     #[test]

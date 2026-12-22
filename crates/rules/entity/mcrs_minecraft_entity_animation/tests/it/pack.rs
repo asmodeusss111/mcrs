@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use mcrs_minecraft_entity_animation::{ClipLibrary, PropertyDeclarations, Rig};
+use mcrs_minecraft_entity_animation::{ClipLibrary, ControllerLibrary, PropertyDeclarations, Rig};
 use mcrs_minecraft_entity_geometry::GeometryFile;
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_minecraft_pack_file::ClientEntityFile;
@@ -25,6 +25,7 @@ pub fn rig(mob: &str) -> Rig {
     let rig = Rig::compile(
         &definition,
         &library,
+        &ControllerLibrary::new(),
         &PropertyDeclarations::default(),
         &mut diagnostics,
     );

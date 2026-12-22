@@ -18,6 +18,7 @@ pub struct Instance {
     pub(crate) start_clock: f32,
     pub(crate) delay: f32,
     pub(crate) first_update: bool,
+    pub(crate) passed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +86,7 @@ impl Instance {
         if clip.loop_mode != LoopMode::Loop || length <= 0.0 || (0.0..length).contains(&time) {
             return false;
         }
+        self.passed |= time >= length;
         self.time = time.rem_euclid(length);
         if clip.time_update == TimeUpdate::Clock {
             self.start_clock = clock - self.time * 20.0;
@@ -97,6 +99,15 @@ impl Instance {
             self.phase = Phase::LoopDelay;
             self.delay = delay;
             self.time = 0.0;
+        }
+    }
+
+    pub(crate) fn is_finished(&self, clip: &Clip) -> bool {
+        match (self.phase, clip.loop_mode) {
+            (Phase::Stopped | Phase::StartDelay, _) => false,
+            _ if clip.length <= 0.0 => true,
+            (_, LoopMode::Loop) => self.passed,
+            (_, LoopMode::Once | LoopMode::HoldOnLastFrame) => self.time >= clip.length,
         }
     }
 

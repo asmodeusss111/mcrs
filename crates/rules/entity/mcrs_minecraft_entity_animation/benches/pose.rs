@@ -8,8 +8,8 @@ use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use mcrs_minecraft_entity_animation::{
-    ClipLibrary, EntityAnimation, EntityQuery, Pose, PoseBinding, PropertyDeclarations,
-    QuerySource, Rig,
+    ClipLibrary, ControllerLibrary, EntityAnimation, EntityQuery, Pose, PoseBinding,
+    PropertyDeclarations, QuerySource, Rig,
 };
 use mcrs_minecraft_entity_geometry::GeometryFile;
 use mcrs_minecraft_pack_file::ClientEntityFile;
@@ -55,6 +55,7 @@ fn bench_pig(c: &mut Criterion) {
     let rig = Rig::compile(
         &definition,
         &library,
+        &ControllerLibrary::new(),
         &PropertyDeclarations::default(),
         &mut Vec::new(),
     );
