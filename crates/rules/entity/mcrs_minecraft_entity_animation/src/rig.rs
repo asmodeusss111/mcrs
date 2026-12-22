@@ -11,8 +11,7 @@ use crate::controller::Controller;
 use crate::controller_library::ControllerLibrary;
 use crate::entity_query::EntityQuery;
 use crate::play_tree::{
-    AnimateEntry, AnimateTarget, CompiledPlay, ControllerInstance, PlayTree, PlayTreeBuilder,
-    compile_controllers,
+    AnimateEntry, CompiledPlay, ControllerInstance, PlayTree, PlayTreeBuilder, compile_controllers,
 };
 use crate::property::PropertyDeclarations;
 
@@ -326,8 +325,7 @@ impl Rig {
     }
 
     pub(crate) fn entry_clip(&self, entry: usize) -> Option<&Clip> {
-        let AnimateTarget::Clip(clip) = self.animate.get(entry)?.target;
-        self.clips.get(clip)
+        self.clips.get(self.animate.get(entry)?.clip)
     }
 
     fn inputs_change_only_on_ticks(

@@ -86,12 +86,7 @@ impl QuerySource for FrameQueries<'_> {
             EntityQuery::HasBed => Self::flag(frame.has_bed),
             EntityQuery::Property(id) => self.properties.map_or_else(
                 || id.default_value(),
-                |properties| {
-                    self.age.map_or_else(
-                        || properties.current(id),
-                        |age| properties.at_frame(id, age, frame.partial_tick),
-                    )
-                },
+                |properties| properties.at_frame(id, self.age, frame.partial_tick),
             ),
             EntityQuery::HasProperty(id) => Self::flag(
                 self.properties

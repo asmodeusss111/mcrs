@@ -18,17 +18,11 @@ pub struct EntryState {
     pub state: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum AnimateTarget {
-    Clip(usize),
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimateEntry {
     pub short_name: String,
     pub weight: Expression,
-    pub target: AnimateTarget,
+    pub clip: usize,
     pub state: Option<EntryState>,
 }
 
@@ -182,7 +176,7 @@ impl<'a, 'c> PlayTreeBuilder<'a, 'c> {
                 self.animate.push(AnimateEntry {
                     short_name: short_name.into(),
                     weight,
-                    target: AnimateTarget::Clip(clip),
+                    clip,
                     state,
                 });
                 Some(PlayEntry::Clip(self.animate.len() - 1))

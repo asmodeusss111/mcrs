@@ -32,9 +32,11 @@ struct Frame<'a> {
 impl QuerySource for Frame<'_> {
     fn query(&self, query: EntityQuery) -> Option<Value> {
         match query {
-            EntityQuery::Property(id) => {
-                Some(self.properties.at_frame(id, self.age, self.partial_tick))
-            }
+            EntityQuery::Property(id) => Some(self.properties.at_frame(
+                id,
+                Some(self.age),
+                self.partial_tick,
+            )),
             EntityQuery::HasProperty(id) => Some(Value::Number(
                 if id.is_some_and(|id| self.properties.has(id)) {
                     1.0
@@ -52,7 +54,6 @@ fn a_channel_reads_each_property_at_its_declared_rate() -> Result<(), PropertyEr
     let mut declarations = PropertyDeclarations::default();
     let yaw = declarations.declare("game:turret_yaw", PropertyKind::InterpolatedNumber)?;
     let recoil = declarations.declare("game:recoil", PropertyKind::SteppedNumber)?;
-    let mode = declarations.declare("game:mode", PropertyKind::Text(vec!["idle".into()]))?;
     let mut library = ClipLibrary::new();
     library.add_file(ANIMATIONS).unwrap();
     let definition = ClientEntityFile::parse(DEFINITION).unwrap();
@@ -75,20 +76,6 @@ fn a_channel_reads_each_property_at_its_declared_rate() -> Result<(), PropertyEr
     for (age, yaw_value, recoil_value) in [(4, 10.0, 1.0), (5, 30.0, 3.0)] {
         set.set_at_age(&declarations, yaw, Literal::Number(yaw_value), age)?;
         set.set_at_age(&declarations, recoil, Literal::Number(recoil_value), age)?;
-    }
-    for (id, value, error) in [
-        (yaw, Literal::Number(f32::NAN), PropertyError::NotFinite),
-        (
-            recoil,
-            Literal::Number(f32::INFINITY),
-            PropertyError::NotFinite,
-        ),
-        (mode, Literal::String("busy"), PropertyError::UnknownText),
-    ] {
-        let before = set.clone();
-        assert_eq!(set.set_at_age(&declarations, id, value, 6), Err(error));
-        assert_eq!(set.snap(&declarations, id, value), Err(error));
-        assert_eq!(set, before);
     }
     let mut snapped = set.clone();
     snapped.snap(&declarations, yaw, Literal::Number(90.0))?;
@@ -157,6 +144,32 @@ fn a_channel_reads_each_property_at_its_declared_rate() -> Result<(), PropertyEr
             ..PoseBone::REST
         };
         assert_eq!(pose.bones, [expected], "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_rejected_value_leaves_the_properties_unchanged() -> Result<(), PropertyError> {
+    let mut declarations = PropertyDeclarations::default();
+    let yaw = declarations.declare("game:turret_yaw", PropertyKind::InterpolatedNumber)?;
+    let recoil = declarations.declare("game:recoil", PropertyKind::SteppedNumber)?;
+    let mode = declarations.declare("game:mode", PropertyKind::Text(vec!["idle".into()]))?;
+    let mut set = EntityProperties::default();
+    set.set_at_age(&declarations, yaw, Literal::Number(30.0), 5)?;
+    set.set_at_age(&declarations, recoil, Literal::Number(3.0), 5)?;
+    for (id, value, error) in [
+        (yaw, Literal::Number(f32::NAN), PropertyError::NotFinite),
+        (
+            recoil,
+            Literal::Number(f32::INFINITY),
+            PropertyError::NotFinite,
+        ),
+        (mode, Literal::String("busy"), PropertyError::UnknownText),
+    ] {
+        let before = set.clone();
+        assert_eq!(set.set_at_age(&declarations, id, value, 6), Err(error));
+        assert_eq!(set.snap(&declarations, id, value), Err(error));
+        assert_eq!(set, before);
     }
     Ok(())
 }

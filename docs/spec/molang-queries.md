@@ -721,7 +721,7 @@ semantic. Confidence: medium.
 - **Rule:** MOLQ-PROP-001 and MOLQ-PROP-002.
 - **Reference:** the Bedrock documentation states no interpolation between two values of an entity
   property. In Bedrock, the behaviour pack declares a property for one entity type. In mcrs, the
-  host declares it for each subject. `interpolated` is an mcrs addition, and its default is
+  host declares it one time for all subjects. `interpolated` is an mcrs addition, and its default is
   `false`.
 - **Visible to the client:** only for a property that the host declares as interpolated.
 

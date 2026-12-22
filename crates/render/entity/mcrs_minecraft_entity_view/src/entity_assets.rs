@@ -1,11 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::num::NonZero;
 use std::ops::Range;
 
 use bevy::log::warn;
 use bevy::prelude::Resource;
 use glam::Vec3;
-use mcrs_minecraft_entity_animation::{EntityProperties, EntityQuery, PropertyDeclarations};
+use mcrs_minecraft_entity_animation::{
+    EntityProperties, EntityQuery, PropertyDeclarations, PropertyId,
+};
 use mcrs_minecraft_entity_kind::{EntitySize, has_kind};
 use mcrs_minecraft_entity_type_key::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_visual::VariantId;
@@ -14,6 +17,7 @@ use mcrs_minecraft_render_controller::RenderQuery;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_resource_pack::{MISSING_SIZE, PackError, missing_pixels, pack_path};
 use mcrs_minecraft_resource_set::resource_set::ResourceSet;
+use mcrs_molang::Value;
 use mcrs_molang::string_hash;
 use serde::Deserialize;
 
@@ -35,6 +39,23 @@ pub struct EntityAssets {
     pub equipment_textures: HashMap<(String, String), String>,
     pub radii: Vec<f32>,
     texture_hashes: HashMap<u64, u16>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct TickProperties<'a> {
+    pub held: Option<&'a EntityProperties>,
+    pub age: Option<u32>,
+}
+
+impl TickProperties<'_> {
+    pub fn value(self, id: PropertyId) -> Value {
+        self.held
+            .map_or_else(|| id.default_value(), |held| held.at_tick(id, self.age))
+    }
+
+    pub fn has(self, id: PropertyId) -> bool {
+        self.held.is_some_and(|held| held.has(id))
+    }
 }
 
 impl EntityAssets {
@@ -68,23 +89,32 @@ impl EntityAssets {
             .map(String::as_str)
     }
 
-    pub(crate) fn layers_read_newer(
+    pub(crate) fn layer_properties(
         &self,
         definition: u16,
-        properties: &EntityProperties,
-        seen: Option<u64>,
-    ) -> bool {
-        self.pack
-            .entities
-            .get(usize::from(definition))
-            .is_some_and(|entity| {
-                entity.controllers.queries().any(|query| match query {
-                    RenderQuery::Entity(
-                        EntityQuery::Property(id) | EntityQuery::HasProperty(Some(id)),
-                    ) => seen.is_none_or(|seen| properties.changed_since(*id, seen)),
-                    _ => false,
-                })
+        properties: TickProperties<'_>,
+    ) -> Option<u64> {
+        let entity = self.pack.entities.get(usize::from(definition))?;
+        let mut read = entity
+            .controllers
+            .queries()
+            .filter_map(|query| match query {
+                RenderQuery::Entity(
+                    EntityQuery::Property(id) | EntityQuery::HasProperty(Some(id)),
+                ) => Some(*id),
+                _ => None,
             })
+            .peekable();
+        read.peek()?;
+        let mut hasher = DefaultHasher::new();
+        for id in read {
+            match properties.has(id).then(|| properties.value(id)) {
+                Some(Value::Number(number)) => (1u8, number.to_bits()).hash(&mut hasher),
+                Some(Value::String(text)) => (2u8, text).hash(&mut hasher),
+                Some(Value::Resource(_)) | None => 0u8.hash(&mut hasher),
+            }
+        }
+        Some(hasher.finish())
     }
 
     pub fn log_built(&self) {

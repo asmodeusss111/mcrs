@@ -479,14 +479,18 @@ Provenance: `documentation` (the vertex order of Blockbench). Kind: semantic. Co
   4. The locator moves with its bone. The transform of the locator is
      `B · T(p) · R(r)`, with `B` the transform of the bone (EGEO-POSE-001), `p` the position and
      `R(r)` the Euler rotation.
-  5. When `ignore_inherited_scale` is true, the client removes the scale from `B` for this
-     locator.
+  5. When `ignore_inherited_scale` is true, only the orientation of the locator loses the scale:
+     - The position of the locator is `B · p`. The locator stays on the scaled model.
+     - The orientation is the linear part of `B` with each column at length 1, times `R(r)`.
+     - When the scale of `B` is 0 on an axis, `B` has no orientation. The locator then has no
+       transform.
   6. Two locators with the same name, without regard to letter case, are a content warning.
      The client keeps the first locator in the order of the bone table (EGEO-BAKE-001, item 1),
      and the order of the keys in one bone. A lookup by name gives that locator.
 - **Postconditions:** none.
 
-Provenance: `documentation`; `design` for 4, 5 and 6. Reason for 6: the documentation does
+Provenance: `documentation`; `design` for 4, 5 and 6, which includes the position and the zero
+case of 5; `unresolved` for the behaviour of the game in 5. Reason for 6: the documentation does
 not state the case, and the first locator gives a result that does not depend on later bones.
 Kind: semantic. Confidence: medium.
 

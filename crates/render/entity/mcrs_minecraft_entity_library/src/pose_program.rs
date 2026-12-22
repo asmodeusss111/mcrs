@@ -3,8 +3,8 @@ use std::ops::Range;
 
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    AnimateEntry, AnimateTarget, Channel, ChannelKind, Clip, EntityQuery, Keyframe, LerpMode,
-    LoopMode, Rig, TimeUpdate, VectorValue,
+    AnimateEntry, Channel, ChannelKind, Clip, EntityQuery, Keyframe, LerpMode, LoopMode, Rig,
+    TimeUpdate, VectorValue,
 };
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_molang::{Expression, QuerySlot, Rate, VariableSlot};
@@ -471,8 +471,8 @@ fn assign_layout(
             time: ClipTime::Unread,
             sampled: Vec::new(),
         };
-        if let (Some(plan), AnimateTarget::Clip(clip_id)) = (plan, entry.target)
-            && let Some(clip) = rig.clips.get(clip_id)
+        if let Some(plan) = plan
+            && let Some(clip) = entry_clip(rig, entry)
         {
             if needs_input {
                 inputs.weight = Some(values);
@@ -551,10 +551,7 @@ fn assign_layout(
 }
 
 fn entry_clip<'a>(rig: &'a Rig, entry: &AnimateEntry) -> Option<&'a Clip> {
-    match entry.target {
-        AnimateTarget::Clip(clip) => rig.clips.get(clip),
-        _ => None,
-    }
+    rig.clips.get(entry.clip)
 }
 
 fn mark_sampled(rig: &Rig, state: &StateChannel, entries: &mut [EntryInputs]) {

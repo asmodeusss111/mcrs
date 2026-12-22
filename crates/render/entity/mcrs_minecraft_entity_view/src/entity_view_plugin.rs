@@ -6,8 +6,8 @@ use mcrs_minecraft_server_ticking::{WorldTicks, WorldTicksPlugin};
 
 use crate::figure_view::FigureView;
 use crate::main_world::{
-    EntityClock, EntityVm, add_animation, advance_clock, assign_slots, forget_layers_revision,
-    frame_clock, release_slot, write_inputs, write_layers, write_ticks,
+    EntityClock, EntityVm, add_animation, advance_clock, assign_slots, frame_clock, release_slot,
+    write_inputs, write_layers, write_ticks,
 };
 use crate::player_skin::{SkinSlots, assign_skins, release_skin};
 use crate::slot_upload::{EntitySlotSystems, SlotArena};
@@ -57,7 +57,6 @@ impl Plugin for EntityViewPlugin {
             )
             .add_observer(add_animation)
             .add_observer(release_slot)
-            .add_observer(forget_layers_revision)
             .add_observer(release_skin);
     }
 }

@@ -211,8 +211,9 @@ Provenance: `documentation`. Kind: semantic. Confidence: high.
   9. The neighbours are taken from the same channel, whatever their own lerp mode is.
 - **Postconditions:**
   1. The curve passes through `p1` at `α = 0` and through `p2` at `α = 1`.
-  2. The speed has no jump at the seam of a looping channel in one case. Its first and last
-     values are equal, and its first and last segments have the same time length.
+  2. The speed has no jump at the seam of a looping channel when these conditions are all
+     true: its first keyframe is at the time 0, its last keyframe is at `animation_length`, its
+     first and last values are equal, and its first and last segments have the same time length.
 - **Example:** a clip with `loop: true` has the values 0, 10, 4 and 0 on one axis at the times 0,
   1, 2 and 3, all with `catmullrom`. At the time 0.5, `p0 = 4`, `p1 = 0`, `p2 = 10` and `p3 = 4`,
   and the value is `5.125`. With `loop: false`, `p0 = 0` and the value is `5.375`.

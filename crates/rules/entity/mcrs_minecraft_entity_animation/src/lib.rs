@@ -21,7 +21,7 @@ pub use entity_animation::{ChannelKind, ChannelSampling, EntityAnimation, QueryS
 pub use entity_query::EntityQuery;
 pub use instance::{Instance, Phase};
 pub use play_list::ControllerState;
-pub use play_tree::{AnimateEntry, AnimateTarget, EntryState};
+pub use play_tree::{AnimateEntry, EntryState};
 pub use pose::{Pose, PoseBone};
 pub use pose_binding::PoseBinding;
 pub use property::{

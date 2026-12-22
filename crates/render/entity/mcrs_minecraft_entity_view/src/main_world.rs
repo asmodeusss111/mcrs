@@ -1,3 +1,4 @@
+use bevy::ecs::query::QueryItem;
 use bevy::prelude::*;
 use mcrs_minecraft_entity_animation::{EntityAnimation, EntityProperties, EntityQuery, Pose};
 use mcrs_minecraft_entity_kind::FireImmune;
@@ -18,7 +19,7 @@ use mcrs_minecraft_render_controller::{RenderQuery, TextureChoice};
 use mcrs_molang::{Value, string_hash};
 use mcrs_molang_vm::ScalarVm;
 
-use crate::entity_assets::{EntityAssets, texture_identifier};
+use crate::entity_assets::{EntityAssets, TickProperties, texture_identifier};
 use crate::entity_views::EntityViews;
 use crate::frame_posed::FramePosed;
 use crate::player_skin::{PlayerModel, SkinSlot, skin_entry};
@@ -40,9 +41,6 @@ pub struct CpuAnimation(pub EntityAnimation);
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FrameAnimated;
-
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct LayersRevision(Option<u64>);
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct RecordedClips(pub Vec<RecordedClip>);
@@ -132,15 +130,6 @@ pub(crate) fn add_animation(
             entity.insert(FrameAnimated);
         }
     }
-}
-
-pub(crate) fn forget_layers_revision(
-    inserted: On<Insert<EntityProperties>>,
-    mut commands: Commands,
-) {
-    commands
-        .entity(inserted.entity)
-        .try_insert(LayersRevision::default());
 }
 
 pub(crate) fn release_slot(
@@ -352,7 +341,7 @@ fn render_query(
     data: &SyncedData,
     equipment: Option<&Equipment>,
     items: Option<&ItemTable>,
-    properties: Option<&EntityProperties>,
+    properties: TickProperties<'_>,
 ) -> Option<Value> {
     let flag = |value: bool| Value::Number(if value { 1.0 } else { 0.0 });
     let text = |value: &str| Value::String(string_hash(value));
@@ -376,14 +365,10 @@ fn render_query(
             flag(equipment.is_some_and(Equipment::is_saddled))
         }
         RenderQuery::Entity(EntityQuery::IsAlive) => flag(!data.is_dying()),
-        RenderQuery::Entity(EntityQuery::Property(id)) => {
-            properties.map_or_else(|| id.default_value(), |properties| properties.current(*id))
+        RenderQuery::Entity(EntityQuery::Property(id)) => properties.value(*id),
+        RenderQuery::Entity(EntityQuery::HasProperty(id)) => {
+            flag(id.is_some_and(|id| properties.has(id)))
         }
-        RenderQuery::Entity(EntityQuery::HasProperty(id)) => flag(
-            properties
-                .zip(*id)
-                .is_some_and(|(properties, id)| properties.has(id)),
-        ),
         RenderQuery::EquipmentTexture { slot, layer } => {
             let asset = slot
                 .parse::<EquipmentSlot>()
@@ -397,7 +382,6 @@ fn render_query(
 }
 
 type LayerInputs = (
-    Entity,
     &'static EntitySlot,
     &'static ClientEntity,
     &'static SyncedData,
@@ -405,7 +389,109 @@ type LayerInputs = (
     Option<&'static PlayerModel>,
     Option<&'static SkinSlot>,
     Option<&'static EntityProperties>,
+    &'static TickRun,
+    &'static Age,
 );
+
+fn tick_age(run: &TickRun, age: &Age) -> Option<u32> {
+    (*run == TickRun::Ticks).then(|| age.get())
+}
+
+struct LayerWriters<'a> {
+    assets: &'a EntityAssets,
+    items: Option<&'a ItemTable>,
+    vm: &'a mut EntityVm,
+    arena: &'a mut SlotArena,
+    written_properties: &'a mut Vec<Option<u64>>,
+}
+
+fn write_entity_layers(
+    writers: &mut LayerWriters<'_>,
+    (slot, client, data, equipment, model, skin_slot, properties, run, age): QueryItem<
+        '_,
+        '_,
+        LayerInputs,
+    >,
+) {
+    let assets = writers.assets;
+    let properties = TickProperties {
+        held: properties,
+        age: tick_age(run, age),
+    };
+    let (Some(entity), Some(tables)) = (
+        assets.pack.entities.get(usize::from(slot.definition)),
+        assets.library.definitions.get(usize::from(slot.definition)),
+    ) else {
+        return;
+    };
+    let variant = match model {
+        Some(model) => Some(skin_entry(*model, skin_slot, assets)),
+        None => assets
+            .variant(client.kind, data.variant)
+            .map(|variant| variant.entry(data.baby)),
+    };
+    let choices = entity.controllers.evaluate(&mut writers.vm.vm, |query| {
+        render_query(
+            query,
+            assets,
+            variant,
+            data,
+            equipment,
+            writers.items,
+            properties,
+        )
+    });
+    let Some(mut state) = writers.arena.state(slot.slot).copied() else {
+        return;
+    };
+    state.definition = slot.definition;
+    state.layer_mask = 0;
+    state.layers = [[0; 2]; MAX_LAYERS];
+    let mut hidden = 0u16;
+    for (layer, choice) in choices.iter().take(MAX_LAYERS).enumerate() {
+        let Some(Some(model)) = tables.models.get(choice.geometry) else {
+            continue;
+        };
+        let texture = match choice.texture {
+            TextureChoice::Identifier(hash) => assets.texture(hash),
+            TextureChoice::Named(short) => {
+                let path = entity
+                    .resources
+                    .textures
+                    .get(short)
+                    .map(|(_, path)| path.as_str());
+                assets.texture(string_hash(&texture_identifier(path.unwrap_or(""))))
+            }
+        };
+        if let Some(target) = state.layers.get_mut(layer) {
+            *target = [*model, texture];
+        }
+        state.layer_mask |= 1 << layer;
+        hidden |= tables.hidden_mask(choice);
+    }
+    state.flags = (state.flags & 0xffff & !STATE_BABY)
+        | if data.baby { STATE_BABY } else { 0 }
+        | (u32::from(hidden) << STATE_HIDDEN_SHIFT);
+    state.section = u32::MAX;
+    state.input = u32::MAX;
+    if tables
+        .program
+        .as_ref()
+        .is_ok_and(|program| program.inputs.is_used())
+    {
+        state.input = slot.slot;
+    }
+    writers.arena.write_state(slot.slot, state);
+    if let Some(read) = assets.layer_properties(slot.definition, properties) {
+        let at = slot.slot as usize;
+        if writers.written_properties.len() <= at {
+            writers.written_properties.resize(at + 1, None);
+        }
+        if let Some(written) = writers.written_properties.get_mut(at) {
+            *written = Some(read);
+        }
+    }
+}
 
 #[cfg_attr(
     mcrs_lint,
@@ -433,9 +519,15 @@ pub(crate) fn write_layers(
             Changed<SkinSlot>,
         )>,
     >,
-    changed_properties: Query<(Entity, &EntitySlot, &EntityProperties), Changed<EntityProperties>>,
+    holds_properties: Query<
+        LayerInputs,
+        (
+            With<EntityProperties>,
+            Or<(Changed<EntityProperties>, Changed<Age>, Changed<TickRun>)>,
+        ),
+    >,
     mut removed_properties: RemovedComponents<EntityProperties>,
-    mut revisions: Query<&mut LayersRevision>,
+    mut written_properties: Local<Vec<Option<u64>>>,
     all: Query<LayerInputs>,
 ) {
     let Some(assets) = assets else {
@@ -443,87 +535,20 @@ pub(crate) fn write_layers(
     };
     let rebuilt = *last_generation != Some(assets.generation);
     *last_generation = Some(assets.generation);
-    let items = items.as_deref();
-    let mut write = |(entity_id, slot, client, data, equipment, model, skin_slot, properties): (
-        Entity,
-        &EntitySlot,
-        &ClientEntity,
-        &SyncedData,
-        Option<&Equipment>,
-        Option<&PlayerModel>,
-        Option<&SkinSlot>,
-        Option<&EntityProperties>,
-    ),
-                     revisions: &mut Query<&mut LayersRevision>| {
-        let (Some(entity), Some(tables)) = (
-            assets.pack.entities.get(usize::from(slot.definition)),
-            assets.library.definitions.get(usize::from(slot.definition)),
-        ) else {
-            return;
-        };
-        let variant = match model {
-            Some(model) => Some(skin_entry(*model, skin_slot, &assets)),
-            None => assets
-                .variant(client.kind, data.variant)
-                .map(|variant| variant.entry(data.baby)),
-        };
-        let choices = entity.controllers.evaluate(&mut vm.vm, |query| {
-            render_query(query, &assets, variant, data, equipment, items, properties)
-        });
-        let Some(mut state) = arena.state(slot.slot).copied() else {
-            return;
-        };
-        state.definition = slot.definition;
-        state.layer_mask = 0;
-        state.layers = [[0; 2]; MAX_LAYERS];
-        let mut hidden = 0u16;
-        for (layer, choice) in choices.iter().take(MAX_LAYERS).enumerate() {
-            let Some(Some(model)) = tables.models.get(choice.geometry) else {
-                continue;
-            };
-            let texture = match choice.texture {
-                TextureChoice::Identifier(hash) => assets.texture(hash),
-                TextureChoice::Named(short) => {
-                    let path = entity
-                        .resources
-                        .textures
-                        .get(short)
-                        .map(|(_, path)| path.as_str());
-                    assets.texture(string_hash(&texture_identifier(path.unwrap_or(""))))
-                }
-            };
-            if let Some(target) = state.layers.get_mut(layer) {
-                *target = [*model, texture];
-            }
-            state.layer_mask |= 1 << layer;
-            hidden |= tables.hidden_mask(choice);
-        }
-        state.flags = (state.flags & 0xffff & !STATE_BABY)
-            | if data.baby { STATE_BABY } else { 0 }
-            | (u32::from(hidden) << STATE_HIDDEN_SHIFT);
-        state.section = u32::MAX;
-        state.input = u32::MAX;
-        if tables
-            .program
-            .as_ref()
-            .is_ok_and(|program| program.inputs.is_used())
-        {
-            state.input = slot.slot;
-        }
-        arena.write_state(slot.slot, state);
-        if let Some(properties) = properties
-            && let Ok(mut revision) = revisions.get_mut(entity_id)
-        {
-            revision.set_if_neq(LayersRevision(Some(properties.revision())));
-        }
+    let mut writers = LayerWriters {
+        assets: &assets,
+        items: items.as_deref(),
+        vm: &mut vm,
+        arena: &mut arena,
+        written_properties: &mut written_properties,
     };
     if rebuilt {
         for entity in &all {
-            write(entity, &mut revisions);
+            write_entity_layers(&mut writers, entity);
         }
     } else {
         for entity in &changed {
-            write(entity, &mut revisions);
+            write_entity_layers(&mut writers, entity);
         }
         let removed = removed_models
             .read()
@@ -533,15 +558,21 @@ pub(crate) fn write_layers(
             if !changed.contains(entity)
                 && let Ok(row) = all.get(entity)
             {
-                write(row, &mut revisions);
+                write_entity_layers(&mut writers, row);
             }
         }
-        for (entity, slot, properties) in &changed_properties {
-            let seen = revisions.get(entity).ok().and_then(|revision| revision.0);
-            if assets.layers_read_newer(slot.definition, properties, seen)
-                && let Ok(row) = all.get(entity)
-            {
-                write(row, &mut revisions);
+        for row in &holds_properties {
+            let (slot, .., properties, run, age) = row;
+            let read = assets.layer_properties(
+                slot.definition,
+                TickProperties {
+                    held: properties,
+                    age: tick_age(run, age),
+                },
+            );
+            let written = writers.written_properties.get(slot.slot as usize);
+            if read.is_some() && written != Some(&read) {
+                write_entity_layers(&mut writers, row);
             }
         }
     }
@@ -621,7 +652,7 @@ fn write_entity_input(
         time_of_day: 0.0,
         in_water: false,
         properties,
-        age: (*run == TickRun::Ticks).then(|| inputs.age.get()),
+        age: tick_age(run, inputs.age),
     };
     let EntityVm { vm, pose, record } = &mut *writers.vm;
     animation.0.update(&entity.rig, vm, frame.clock, &source);
@@ -958,7 +989,7 @@ mod tests {
     }
 
     #[test]
-    fn a_property_that_no_render_controller_reads_does_not_write_the_layers() {
+    fn the_layers_follow_the_value_of_the_tick_of_each_property_that_they_read() {
         const ENTITY: &str = r#"{"minecraft:client_entity": {"description": {"identifier": "minecraft:pig",
             "geometry": {"default": "geometry.read"}, "textures": {"default": "read"},
             "render_controllers": ["controller.render.read"]}}}"#;
@@ -986,21 +1017,21 @@ mod tests {
         let mut app = test_app(pack);
         let entity = app
             .world_mut()
-            .spawn((living_entity(EntityType::Pig), EntityProperties::default()))
+            .spawn((
+                living_entity(EntityType::Pig),
+                TickRun::Ticks,
+                EntityProperties::default(),
+            ))
             .id();
         app.update();
         let slot = app.world().get::<EntitySlot>(entity).unwrap().slot;
-        let writes_layers = |app: &mut App, id, value| {
+        let mut writes_layers = |change: &dyn Fn(&mut EntityWorldMut)| {
             let mut arena = app.world_mut().resource_mut::<SlotArena>();
             let mut state = *arena.state(slot).unwrap();
             let written = state.layer_mask;
             state.layer_mask = 0;
             arena.write_state(slot, state);
-            app.world_mut()
-                .get_mut::<EntityProperties>(entity)
-                .unwrap()
-                .set_at_age(&declarations, id, Literal::Number(value), 0)
-                .unwrap();
+            change(&mut app.world_mut().entity_mut(entity));
             app.update();
             let mut arena = app.world_mut().resource_mut::<SlotArena>();
             let mut state = *arena.state(slot).unwrap();
@@ -1009,9 +1040,40 @@ mod tests {
             arena.write_state(slot, state);
             wrote
         };
-        let writes = [(unread, 1.0), (read, 1.0), (read, 1.0), (unread, 2.0)]
-            .map(|(id, value)| writes_layers(&mut app, id, value));
-        assert_eq!(writes, [false, true, false, false]);
+        let set = |id, value, age| {
+            let declarations = &declarations;
+            move |entity: &mut EntityWorldMut| {
+                entity
+                    .get_mut::<EntityProperties>()
+                    .unwrap()
+                    .set_at_age(declarations, id, Literal::Number(value), age)
+                    .unwrap();
+            }
+        };
+        let cases: [(&str, &dyn Fn(&mut EntityWorldMut), bool); 7] = [
+            ("an unread property", &set(unread, 1.0, 0), false),
+            ("a read property", &set(read, 1.0, 0), true),
+            ("the same value", &set(read, 1.0, 0), false),
+            ("an unread property again", &set(unread, 2.0, 0), false),
+            ("a value for the next tick", &set(read, 5.0, 1), false),
+            (
+                "the tick of that value",
+                &|entity| {
+                    entity.insert(Age::new(1));
+                },
+                true,
+            ),
+            (
+                "a replaced component",
+                &|entity| {
+                    *entity.get_mut::<EntityProperties>().unwrap() = EntityProperties::default();
+                },
+                true,
+            ),
+        ];
+        for (name, change, expected) in cases {
+            assert_eq!(writes_layers(change), expected, "{name}");
+        }
     }
 
     #[test]

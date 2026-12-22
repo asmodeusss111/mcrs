@@ -1,7 +1,9 @@
-use glam::{Affine3A, Vec2, Vec3};
+use glam::{Affine3A, Mat3, Vec2, Vec3};
 
 use crate::face::Face;
 use crate::space;
+
+const FLAT_ORIENTATION: f32 = 1.0e-6;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BakedGeometry {
@@ -64,6 +66,27 @@ pub struct BakedLocator {
     pub ignore_inherited_scale: bool,
 }
 
+impl BakedLocator {
+    #[must_use]
+    pub fn transform(&self, bone: Affine3A) -> Option<Affine3A> {
+        let turn = Affine3A::from_mat3(space::euler(self.rotation));
+        if !self.ignore_inherited_scale {
+            return Some(bone * Affine3A::from_translation(self.position) * turn);
+        }
+        let axes = Mat3::from(bone.matrix3);
+        let unscaled = Mat3::from_cols(
+            axes.x_axis.try_normalize()?,
+            axes.y_axis.try_normalize()?,
+            axes.z_axis.try_normalize()?,
+        );
+        (unscaled.determinant().abs() > FLAT_ORIENTATION).then(|| {
+            Affine3A::from_translation(bone.transform_point3(self.position))
+                * Affine3A::from_mat3(unscaled)
+                * turn
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VisibleBounds {
     pub min: Vec3,
@@ -76,6 +99,13 @@ impl BakedGeometry {
         self.bones
             .iter()
             .position(|bone| bone.name.eq_ignore_ascii_case(name))
+    }
+
+    #[must_use]
+    pub fn locator_index(&self, name: &str) -> Option<usize> {
+        self.locators
+            .iter()
+            .position(|locator| locator.name.eq_ignore_ascii_case(name))
     }
 
     pub fn faces(&self) -> impl Iterator<Item = &BakedFace> {

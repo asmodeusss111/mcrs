@@ -189,17 +189,20 @@ impl PropertyDeclarations {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EntityProperties {
     values: Vec<PropertyEntry>,
-    revision: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PropertyEntry {
     id: PropertyId,
+    held: TickStep,
+    next: Option<NextValue>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TickStep {
     previous: Value,
     current: Value,
     age: u32,
-    next: Option<NextValue>,
-    changed: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -209,8 +212,27 @@ struct NextValue {
 }
 
 impl PropertyEntry {
-    fn newest(&self) -> Value {
-        self.next.map_or(self.current, |next| next.value)
+    fn new(id: PropertyId, value: Value, age: u32) -> Self {
+        Self {
+            id,
+            held: TickStep {
+                previous: value,
+                current: value,
+                age,
+            },
+            next: None,
+        }
+    }
+
+    fn at_tick(&self, age: Option<u32>) -> TickStep {
+        match self.next {
+            Some(next) if age.is_none_or(|age| next.age <= age) => TickStep {
+                previous: self.held.current,
+                current: next.value,
+                age: next.age,
+            },
+            _ => self.held,
+        }
     }
 }
 
@@ -223,26 +245,18 @@ impl EntityProperties {
         age: u32,
     ) -> Result<(), PropertyError> {
         let value = declarations.value(id, value)?;
-        let Some(held) = self.values.iter_mut().find(|held| held.id == id) else {
+        let Some(entry) = self.values.iter_mut().find(|entry| entry.id == id) else {
             self.push(id, value, age);
             return Ok(());
         };
-        if held.newest() != value {
-            self.revision = self.revision.wrapping_add(1);
-            held.changed = self.revision;
+        if entry.next.is_some_and(|next| next.age < age) {
+            entry.held = entry.at_tick(None);
+            entry.next = None;
         }
-        if let Some(next) = held.next
-            && next.age < age
-        {
-            held.previous = held.current;
-            held.current = next.value;
-            held.age = next.age;
-            held.next = None;
-        }
-        if held.age == age {
-            held.current = value;
+        if entry.held.age == age {
+            entry.held.current = value;
         } else {
-            held.next = Some(NextValue { value, age });
+            entry.next = Some(NextValue { value, age });
         }
         Ok(())
     }
@@ -254,41 +268,16 @@ impl EntityProperties {
         value: Literal<'_>,
     ) -> Result<(), PropertyError> {
         let value = declarations.value(id, value)?;
-        let Some(held) = self.values.iter_mut().find(|held| held.id == id) else {
+        let Some(entry) = self.values.iter_mut().find(|entry| entry.id == id) else {
             self.push(id, value, 0);
             return Ok(());
         };
-        if held.newest() != value {
-            self.revision = self.revision.wrapping_add(1);
-            held.changed = self.revision;
-        }
-        held.previous = value;
-        held.current = value;
-        held.age = 0;
-        held.next = None;
+        *entry = PropertyEntry::new(id, value, 0);
         Ok(())
     }
 
     fn push(&mut self, id: PropertyId, value: Value, age: u32) {
-        self.revision = self.revision.wrapping_add(1);
-        self.values.push(PropertyEntry {
-            id,
-            previous: value,
-            current: value,
-            age,
-            next: None,
-            changed: self.revision,
-        });
-    }
-
-    #[must_use]
-    pub fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    #[must_use]
-    pub fn changed_since(&self, id: PropertyId, revision: u64) -> bool {
-        self.entry(id).is_some_and(|entry| entry.changed > revision)
+        self.values.push(PropertyEntry::new(id, value, age));
     }
 
     #[must_use]
@@ -297,27 +286,24 @@ impl EntityProperties {
     }
 
     #[must_use]
-    pub fn current(&self, id: PropertyId) -> Value {
+    pub fn at_tick(&self, id: PropertyId, age: Option<u32>) -> Value {
         self.entry(id)
-            .map_or_else(|| id.default_value(), PropertyEntry::newest)
+            .map_or_else(|| id.default_value(), |entry| entry.at_tick(age).current)
     }
 
     #[must_use]
-    pub fn at_frame(&self, id: PropertyId, age: u32, partial_tick: f32) -> Value {
+    pub fn at_frame(&self, id: PropertyId, age: Option<u32>, partial_tick: f32) -> Value {
         let Some(entry) = self.entry(id) else {
             return id.default_value();
         };
-        let (previous, current, at) = match entry.next {
-            Some(next) if next.age <= age => (entry.current, next.value, next.age),
-            _ => (entry.previous, entry.current, entry.age),
-        };
-        match (id.kind, previous, current) {
+        let step = entry.at_tick(age);
+        match (id.kind, step.previous, step.current) {
             (ValueKind::InterpolatedNumber, Value::Number(previous), Value::Number(current))
-                if at == age =>
+                if age == Some(step.age) =>
             {
                 Value::Number(numeric::lerp(partial_tick, previous, current))
             }
-            _ => current,
+            _ => step.current,
         }
     }
 

@@ -1,6 +1,6 @@
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    AnimateTarget, EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource, Rig,
+    EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource, Rig,
 };
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_minecraft_fixtures::fixture;
@@ -66,8 +66,8 @@ fn whole_milliseconds(seconds: f64) -> f32 {
 }
 
 fn set_clip_time(rig: &Rig, entity: &mut EntityAnimation, clip: &str, entry: usize, time: f32) {
-    let length = match rig.animate.get(entry).map(|entry| entry.target) {
-        Some(AnimateTarget::Clip(index)) if REPEATED_CLIPS.contains(&clip) => {
+    let length = match rig.animate.get(entry).map(|entry| entry.clip) {
+        Some(index) if REPEATED_CLIPS.contains(&clip) => {
             rig.clips.get(index).map(|clip| clip.length)
         }
         _ => None,
