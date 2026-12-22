@@ -86,7 +86,7 @@ const NO_BEVY_LAYER_DIRS: [&str; 5] = [
     "crates/rules/",
 ];
 
-const NO_BEVY_OUTSIDE_LAYERS: [&str; 33] = [
+const NO_BEVY_OUTSIDE_LAYERS: [&str; 30] = [
     "mcrs_engine_cell",
     "mcrs_engine_link",
     "mcrs_engine_muxer",
@@ -95,10 +95,7 @@ const NO_BEVY_OUTSIDE_LAYERS: [&str; 33] = [
     "mcrs_minecraft_client_fixtures",
     "mcrs_minecraft_client_recorder",
     "mcrs_minecraft_client_ticks",
-    "mcrs_minecraft_entity_animation",
-    "mcrs_minecraft_entity_geometry",
     "mcrs_minecraft_entity_gpu",
-    "mcrs_minecraft_entity_model",
     "mcrs_minecraft_fog",
     "mcrs_minecraft_item_stack_fixtures",
     "mcrs_minecraft_keys_generator",

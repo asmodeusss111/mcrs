@@ -104,12 +104,12 @@ sources:
   - crates/engine/host/mcrs_minecraft_engine_server/Cargo.toml
   - crates/engine/world/mcrs_minecraft_engine_world/Cargo.toml
   - crates/data/entity/mcrs_minecraft_entity/Cargo.toml
-  - crates/render/entity/mcrs_minecraft_entity_animation/Cargo.toml
+  - crates/rules/entity/mcrs_minecraft_entity_animation/Cargo.toml
   - crates/data/entity/mcrs_minecraft_attribute_key/Cargo.toml
   - crates/data/entity/mcrs_minecraft_entity_attribute/Cargo.toml
   - crates/data/entity/mcrs_minecraft_entity_key/Cargo.toml
-  - crates/render/entity/mcrs_minecraft_entity_geometry/Cargo.toml
-  - crates/render/entity/mcrs_minecraft_entity_model/Cargo.toml
+  - crates/rules/entity/mcrs_minecraft_entity_geometry/Cargo.toml
+  - crates/rules/entity/mcrs_minecraft_entity_model/Cargo.toml
   - crates/render/entity/mcrs_minecraft_entity_render/Cargo.toml
   - crates/rules/entity/mcrs_minecraft_entity_visual/Cargo.toml
   - crates/rules/entity/mcrs_minecraft_entity_visual_frame/Cargo.toml
@@ -494,6 +494,9 @@ For a GUI of your own, `CreativeContent::build` in `mcrs_minecraft_creative_cont
 | `mcrs_minecraft_static_registry` | The StaticEntry trait and the helpers that number the entries of a static registry by protocol id | yes | - | - |
 | `mcrs_minecraft_structure_piece` | The saved form of a structure piece: the piece tags of the chunk record, their registry of piece types and its keys | yes | - | yes |
 | `mcrs_minecraft_swing` | Pure arm-swing cooldown window and status-effect duration scaling | yes | yes | - |
+| `mcrs_minecraft_entity_animation` | Entity animation on the CPU: clips, keyframes, the play list of a client entity, its scripts and the bone pose of a frame | yes | - | - |
+| `mcrs_minecraft_entity_geometry` | Entity geometry files of the Bedrock format: reading, validating and baking to a static model | yes | - | - |
+| `mcrs_minecraft_entity_model` | The baked entity model and the GPU model records | yes | - | - |
 | `mcrs_minecraft_text_flatten` | Styled text runs with Drawn and Plain projections, inherited styles and translations, plus a plain-string helper | yes | - | - |
 | `mcrs_minecraft_trim` | The values of the trim material and trim pattern registries | yes | - | - |
 | `mcrs_minecraft_value_provider` | Int, float and height providers and their codecs | yes | - | - |
@@ -600,9 +603,6 @@ For a GUI of your own, `CreativeContent::build` in `mcrs_minecraft_creative_cont
 
 | Crate | Description | No Bevy | no_std | wasm32 |
 |---|---|---|---|---|
-| `mcrs_minecraft_entity_animation` | Entity animation on the CPU: clips, keyframes, the play list of a client entity, its scripts and the bone pose of a frame | yes | - | - |
-| `mcrs_minecraft_entity_geometry` | Entity geometry files of the Bedrock format: reading, validating and baking to a static model | yes | - | - |
-| `mcrs_minecraft_entity_model` | The baked entity model and the GPU model records | yes | - | - |
 | `mcrs_minecraft_entity_render` | GPU-driven entity rendering: persistent slots, the entity cull, the pose and expand passes and the gbuffer draw of the face records | - | - | - |
 | `mcrs_minecraft_entity_visual` | The state of an entity that a client tracks: placement and interpolation, age, head and body yaw, walk, hurt and death, entity data, equipment and pose ticks, the tick state of the server, and the tick that advances them | - | - | - |
 | `mcrs_minecraft_entity_visual_frame` | The values of one frame of an entity and the state that only a drawing host holds: light, bed, tick velocity and name tag | - | - | - |

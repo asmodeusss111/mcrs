@@ -73,7 +73,7 @@ scripts/hooks/run-checks push
 MCRS_BLESS=1 cargo nextest run -p <crate>
 ```
 
-Перед коммитом прочитайте diff. Если blessed-файл изменился, а вы не можете сказать почему, ошибка в вашем изменении, и тест упал правильно. Переменную читают тесты в `crates/render/mesh/mcrs_minecraft_mesh_format/src/pack.rs`, `crates/render/world/mcrs_minecraft_render_layout/tests/it/shader_layout_emit.rs`, `crates/render/entity/mcrs_minecraft_entity_geometry/tests/it/mob_assets.rs` и `crates/render/entity/mcrs_minecraft_entity_animation/tests/it/mob_assets.rs`.
+Перед коммитом прочитайте diff. Если blessed-файл изменился, а вы не можете сказать почему, ошибка в вашем изменении, и тест упал правильно. Переменную читают тесты в `crates/render/mesh/mcrs_minecraft_mesh_format/src/pack.rs`, `crates/render/world/mcrs_minecraft_render_layout/tests/it/shader_layout_emit.rs`, `crates/rules/entity/mcrs_minecraft_entity_geometry/tests/it/mob_assets.rs` и `crates/rules/entity/mcrs_minecraft_entity_animation/tests/it/mob_assets.rs`.
 
 ## Что CI запускает на вашем pull request
 

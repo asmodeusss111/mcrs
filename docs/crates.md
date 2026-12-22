@@ -303,6 +303,9 @@ Use the crate that owns the item. Do not write a second copy.
 
 ### entity
 
+- `mcrs_minecraft_entity_animation`: Entity animation on the CPU: clips, keyframes, the play list of a client entity, its scripts and the bone pose of a frame
+- `mcrs_minecraft_entity_geometry`: Entity geometry files of the Bedrock format: reading, validating and baking to a static model
+- `mcrs_minecraft_entity_model`: The baked entity model and the GPU model records
 - `mcrs_minecraft_entity_tick`: The move procedure, the travel step, the block effects and the tick of an entity that is not a player
 - `mcrs_minecraft_entity_visual`: The state of an entity that a client tracks: placement and interpolation, age, head and body yaw, walk, hurt and death, entity data, equipment and pose ticks, and the tick that advances them
 - `mcrs_minecraft_entity_visual_frame`: The values of one frame of an entity and the state that only a drawing host holds: light, bed, tick velocity and name tag
@@ -527,11 +530,8 @@ Use the crate that owns the item. Do not write a second copy.
 
 ### entity
 
-- `mcrs_minecraft_entity_animation`: Entity animation on the CPU: clips, keyframes, the play list of a client entity, its scripts and the bone pose of a frame
-- `mcrs_minecraft_entity_geometry`: Entity geometry files of the Bedrock format: reading, validating and baking to a static model
 - `mcrs_minecraft_entity_gpu`: The GPU kernel of the entity renderer without Bevy
 - `mcrs_minecraft_entity_library`: The entity pack, the library of GPU records that it gives and the pose program
-- `mcrs_minecraft_entity_model`: The baked entity model and the GPU model records
 - `mcrs_minecraft_entity_render`: The render world side of the entity renderer: the extract, the prepare and the passes that drive the entity GPU kernel, and the figure draw
 - `mcrs_minecraft_entity_view`: The main world side of a drawn entity: its components, its slot, its skin, its views and the systems that write its input records
 

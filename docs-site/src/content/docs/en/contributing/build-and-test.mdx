@@ -22,8 +22,8 @@ sources:
   - .claude/hooks/bash-guard.sh
   - crates/render/mesh/mcrs_minecraft_mesh_format/src/pack.rs
   - crates/render/world/mcrs_minecraft_render_layout/tests/it/shader_layout_emit.rs
-  - crates/render/entity/mcrs_minecraft_entity_geometry/tests/it/mob_assets.rs
-  - crates/render/entity/mcrs_minecraft_entity_animation/tests/it/mob_assets.rs
+  - crates/rules/entity/mcrs_minecraft_entity_geometry/tests/it/mob_assets.rs
+  - crates/rules/entity/mcrs_minecraft_entity_animation/tests/it/mob_assets.rs
   - crates/data/registry/mcrs_minecraft_client_jar/examples/fetch.rs
   - docs/README.md
   - tools/vanilla-server/run.sh
@@ -101,7 +101,7 @@ Some tests compare a generated file with a checked-in copy, called a blessed fil
 MCRS_BLESS=1 cargo nextest run -p <crate>
 ```
 
-Read the diff before you commit it. If a blessed file changed and you cannot say why, the bug is in your change and the test was right to fail. The tests that read the variable are in `crates/render/mesh/mcrs_minecraft_mesh_format/src/pack.rs`, `crates/render/world/mcrs_minecraft_render_layout/tests/it/shader_layout_emit.rs`, `crates/render/entity/mcrs_minecraft_entity_geometry/tests/it/mob_assets.rs` and `crates/render/entity/mcrs_minecraft_entity_animation/tests/it/mob_assets.rs`.
+Read the diff before you commit it. If a blessed file changed and you cannot say why, the bug is in your change and the test was right to fail. The tests that read the variable are in `crates/render/mesh/mcrs_minecraft_mesh_format/src/pack.rs`, `crates/render/world/mcrs_minecraft_render_layout/tests/it/shader_layout_emit.rs`, `crates/rules/entity/mcrs_minecraft_entity_geometry/tests/it/mob_assets.rs` and `crates/rules/entity/mcrs_minecraft_entity_animation/tests/it/mob_assets.rs`.
 
 ## What CI runs on your pull request
 
