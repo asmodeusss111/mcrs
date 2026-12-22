@@ -492,25 +492,37 @@ impl<H: QueryHost> Lowering<'_, H> {
                 span,
                 format!("no query `query.{name}` in a block condition"),
             ),
-            Resolution::Unknown | Resolution::OutOfContext => {
-                let kind = if resolution == Resolution::Unknown {
-                    WarningKind::UnknownQuery
-                } else {
-                    WarningKind::QueryOutOfContext
-                };
-                if !self
-                    .warnings
-                    .iter()
-                    .any(|w| w.kind == kind && *w.name == *name)
-                {
-                    self.warnings.push(Warning {
-                        kind,
-                        span,
-                        name: name.into(),
-                    });
-                }
+            Resolution::Unknown => {
+                self.warn_query(WarningKind::UnknownQuery, name.into(), span);
                 self.missing_value(span)
             }
+            Resolution::OutOfContext => {
+                self.warn_query(WarningKind::QueryOutOfContext, name.into(), span);
+                self.missing_value(span)
+            }
+            Resolution::UnknownCase => {
+                let cases: Vec<String> = given
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|argument| match argument {
+                        Argument::Literal(Literal::String(text)) => Some(format!("'{text}'")),
+                        _ => None,
+                    })
+                    .collect();
+                let name = format!("{name}({})", cases.join(", "));
+                self.warn_query(WarningKind::UnknownQuery, name, span);
+                self.number(0.0, span)
+            }
+        }
+    }
+
+    fn warn_query(&mut self, kind: WarningKind, name: String, span: Span) {
+        if !self
+            .warnings
+            .iter()
+            .any(|warning| warning.kind == kind && warning.name == name)
+        {
+            self.warnings.push(Warning { kind, span, name });
         }
     }
 

@@ -26,6 +26,7 @@ mcrs_minecraft_core.workspace = true
 mcrs_minecraft_engine_entity.workspace = true
 mcrs_minecraft_engine_entity_visual.workspace = true
 mcrs_minecraft_engine_entity_motion_state.workspace = true
+mcrs_minecraft_entity_animation = { workspace = true, features = ["bevy"] }
 mcrs_minecraft_entity_library.workspace = true
 mcrs_minecraft_entity_render.workspace = true
 mcrs_minecraft_entity_type_key.workspace = true

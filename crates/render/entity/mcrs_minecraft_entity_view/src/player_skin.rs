@@ -148,6 +148,7 @@ mod tests {
     use super::*;
     use crate::test_entity::living_entity;
     use crate::{EntityPasses, EntitySlot, EntityViewPlugin, SlotArena};
+    use mcrs_minecraft_entity_animation::PropertyDeclarations;
     use mcrs_minecraft_entity_library::EntityPack;
 
     fn texture(identifier: &str) -> TextureImage {
@@ -164,7 +165,11 @@ mod tests {
         let mut assets = EntityAssets::default();
         let defaults = ["wide/steve", "slim/alex"]
             .map(|name| texture(&format!("minecraft:entity/player/{name}")));
-        assets.add_pack(EntityPack::repository(), defaults.to_vec(), 2048);
+        assets.add_pack(
+            EntityPack::repository(&PropertyDeclarations::default()),
+            defaults.to_vec(),
+            2048,
+        );
         assert!(
             assets.pack.diagnostics.is_empty(),
             "{:?}",

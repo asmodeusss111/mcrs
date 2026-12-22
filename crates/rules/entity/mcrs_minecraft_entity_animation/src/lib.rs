@@ -6,6 +6,7 @@ mod entity_query;
 mod instance;
 mod pose;
 mod pose_binding;
+mod property;
 mod rig;
 
 pub use channel::{Channel, Keyframe, LerpMode, Segment, VectorValue};
@@ -16,4 +17,7 @@ pub use entity_query::EntityQuery;
 pub use instance::{Instance, Phase};
 pub use pose::{Pose, PoseBone};
 pub use pose_binding::PoseBinding;
+pub use property::{
+    EntityProperties, PropertyDeclarations, PropertyError, PropertyId, PropertyKind,
+};
 pub use rig::{AnimateEntry, AnimateTarget, Rig};

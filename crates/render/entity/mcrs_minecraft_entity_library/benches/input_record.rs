@@ -1,7 +1,9 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use mcrs_minecraft_entity_animation::{EntityAnimation, EntityQuery, Pose, QuerySource};
+use mcrs_minecraft_entity_animation::{
+    EntityAnimation, EntityQuery, Pose, PropertyDeclarations, QuerySource,
+};
 use mcrs_minecraft_entity_library::{
     EntityLibrary, EntityPack, InputFrame, StateRecord, input_record,
 };
@@ -60,12 +62,15 @@ fn state_pack() -> EntityPack {
     );
     let entity = r#"{"minecraft:client_entity":{"description":{"identifier":"test:mob","geometry":{"default":"geometry.mob"},"textures":{"default":"t"},"animations":{"a":"animation.mob.a","b":"animation.mob.b"},"scripts":{"animate":["a","b"]},"render_controllers":["controller.render.t"]}}}"#;
     let controller = r#"{"render_controllers":{"controller.render.t":{"geometry":"Geometry.default","textures":["Texture.default"]}}}"#;
-    let pack = EntityPack::load([
-        ("entity/mob.entity.json", entity),
-        ("geometry/mob.json", geometry.as_str()),
-        ("animations/mob.animation.json", animations.as_str()),
-        ("render_controllers/mob.json", controller),
-    ]);
+    let pack = EntityPack::load(
+        [
+            ("entity/mob.entity.json", entity),
+            ("geometry/mob.json", geometry.as_str()),
+            ("animations/mob.animation.json", animations.as_str()),
+            ("render_controllers/mob.json", controller),
+        ],
+        &PropertyDeclarations::default(),
+    );
     assert!(pack.diagnostics.is_empty(), "{:?}", pack.diagnostics);
     pack
 }
@@ -152,7 +157,7 @@ fn benches(c: &mut Criterion) {
         "test:mob",
         WeightInputs::Held,
     );
-    let shipped = EntityPack::repository();
+    let shipped = EntityPack::repository(&PropertyDeclarations::default());
     let player = "minecraft:player";
     bench_rig(c, "player", &shipped, player, WeightInputs::Held);
     bench_rig(

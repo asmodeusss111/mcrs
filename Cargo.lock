@@ -5207,6 +5207,7 @@ dependencies = [
  "mcrs_minecraft_engine_entity_motion_state",
  "mcrs_minecraft_engine_entity_visual",
  "mcrs_minecraft_engine_packet_events",
+ "mcrs_minecraft_entity_animation",
  "mcrs_minecraft_entity_library",
  "mcrs_minecraft_entity_render",
  "mcrs_minecraft_entity_type_key",
@@ -7740,11 +7741,13 @@ dependencies = [
 name = "mcrs_minecraft_entity_animation"
 version = "0.5.8"
 dependencies = [
+ "bevy_ecs",
  "criterion",
  "glam",
  "mcrs_minecraft_entity_geometry",
  "mcrs_minecraft_entity_model",
  "mcrs_minecraft_fixtures",
+ "mcrs_minecraft_numeric",
  "mcrs_minecraft_pack_file",
  "mcrs_molang",
  "mcrs_molang_vm",

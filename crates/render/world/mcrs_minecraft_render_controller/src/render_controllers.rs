@@ -1,4 +1,4 @@
-use mcrs_minecraft_entity_animation::EntityQuery;
+use mcrs_minecraft_entity_animation::{EntityQuery, PropertyDeclarations};
 use mcrs_minecraft_pack_file::{ClientEntityFile, DiagnosticKind, FieldCompiler, PackDiagnostic};
 use mcrs_molang::{
     Arguments, Expression, LiteralKey, Milestone, QueryDeclaration, QueryRegistry, QueryScope,
@@ -31,6 +31,7 @@ impl RenderControllers {
     pub fn compile(
         entity: &ClientEntityFile,
         library: &RenderControllerLibrary,
+        properties: &PropertyDeclarations,
         diagnostics: &mut Vec<PackDiagnostic>,
     ) -> Self {
         let mut resources = ResourceSet::default();
@@ -43,7 +44,7 @@ impl RenderControllers {
         for (id, (short, _)) in (0u32..).zip(&entity.materials) {
             resources.insert(ResourceKind::Material, short, id);
         }
-        let mut queries = registry();
+        let mut queries = registry(properties);
         let mut layout = VariableLayout::new();
         let mut compiler = FieldCompiler::new(&mut queries, &mut layout, diagnostics);
         let mut layers = Vec::new();
@@ -123,7 +124,7 @@ impl RenderControllers {
                         layer: layer.to_string(),
                     });
                 }
-                EntityQuery::from_declaration(&declaration.name, &key.arguments)
+                EntityQuery::from_declaration(&declaration.name, &key.arguments, properties)
                     .map(RenderQuery::Entity)
             })
             .collect();
@@ -233,8 +234,8 @@ impl RenderControllers {
 
 const EQUIPMENT_TEXTURE: &str = "equipment_texture";
 
-fn registry() -> QueryRegistry {
-    let mut registry = EntityQuery::registry();
+fn registry(properties: &PropertyDeclarations) -> QueryRegistry {
+    let mut registry = EntityQuery::registry(properties);
     registry.declare(QueryDeclaration {
         name: EQUIPMENT_TEXTURE.into(),
         arguments: Arguments::Literals(2),
@@ -261,7 +262,12 @@ mod tests {
         let mut library = RenderControllerLibrary::new();
         library.add_file(PIG_CONTROLLERS).unwrap();
         let mut diagnostics = Vec::new();
-        let controllers = RenderControllers::compile(&entity, &library, &mut diagnostics);
+        let controllers = RenderControllers::compile(
+            &entity,
+            &library,
+            &PropertyDeclarations::default(),
+            &mut diagnostics,
+        );
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         (entity, controllers)
     }
@@ -323,7 +329,12 @@ mod tests {
             )
             .unwrap();
         let mut diagnostics = Vec::new();
-        let controllers = RenderControllers::compile(&entity, &library, &mut diagnostics);
+        let controllers = RenderControllers::compile(
+            &entity,
+            &library,
+            &PropertyDeclarations::default(),
+            &mut diagnostics,
+        );
         assert!(
             diagnostics
                 .iter()

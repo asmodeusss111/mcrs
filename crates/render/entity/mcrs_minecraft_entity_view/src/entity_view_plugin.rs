@@ -1,12 +1,13 @@
 use bevy::prelude::*;
+use mcrs_minecraft_entity_animation::PropertyDeclarations;
 use mcrs_minecraft_entity_visual::ClientEntityTick;
 use mcrs_minecraft_entity_visual_frame::EntityLightSystems;
 use mcrs_minecraft_server_ticking::{WorldTicks, WorldTicksPlugin};
 
 use crate::figure_view::FigureView;
 use crate::main_world::{
-    EntityClock, EntityVm, advance_clock, assign_slots, frame_clock, release_slot, write_inputs,
-    write_layers, write_ticks,
+    EntityClock, EntityVm, add_animation, advance_clock, assign_slots, forget_layers_revision,
+    frame_clock, release_slot, write_inputs, write_layers, write_ticks,
 };
 use crate::player_skin::{SkinSlots, assign_skins, release_skin};
 use crate::slot_upload::{EntitySlotSystems, SlotArena};
@@ -30,6 +31,7 @@ impl Plugin for EntityViewPlugin {
             .init_resource::<EntityVm>()
             .init_resource::<SkinSlots>()
             .init_resource::<FigureView>()
+            .init_resource::<PropertyDeclarations>()
             .add_systems(
                 FixedUpdate,
                 advance_clock.before(ClientEntityTick).in_set(WorldTicks),
@@ -53,7 +55,9 @@ impl Plugin for EntityViewPlugin {
                     .after(EntityLightSystems)
                     .run_if(entity_passes),
             )
+            .add_observer(add_animation)
             .add_observer(release_slot)
+            .add_observer(forget_layers_revision)
             .add_observer(release_skin);
     }
 }

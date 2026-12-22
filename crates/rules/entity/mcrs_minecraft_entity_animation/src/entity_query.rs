@@ -3,6 +3,8 @@ use mcrs_molang::{
     UseContext, ValueType,
 };
 
+use crate::property::{PROPERTY_QUERY, PropertyDeclarations, PropertyId};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum EntityQuery {
@@ -54,6 +56,8 @@ pub enum EntityQuery {
     KeyFrameLerpTime,
     AllAnimationsFinished,
     AnyAnimationFinished,
+    Property(PropertyId),
+    HasProperty(Option<PropertyId>),
 }
 
 struct Row {
@@ -97,7 +101,8 @@ const fn later(row: Row, milestone: Milestone) -> Row {
 use EntityQuery as Q;
 use Rate::{AnimationFrame, EntityFrame, EntityTick, Frame};
 
-const ROWS: [Row; 48] = [
+const ROWS: [Row; 49] = [
+    row("has_property", Q::HasProperty(None), EntityTick),
     row("life_time", Q::LifeTime, EntityFrame),
     any("delta_time", Q::DeltaTime, EntityFrame),
     any("frame_alpha", Q::FrameAlpha, Frame),
@@ -178,6 +183,7 @@ impl EntityQuery {
         let base = match self {
             Self::HeadXRotation(_) => Self::HeadXRotation(None),
             Self::HeadYRotation(_) => Self::HeadYRotation(None),
+            Self::HasProperty(_) => Self::HasProperty(None),
             other => other,
         };
         ROWS.iter().find(|row| row.query == base)
@@ -185,20 +191,27 @@ impl EntityQuery {
 
     #[must_use]
     pub fn name(self) -> &'static str {
-        self.row().map_or("", |row| row.name)
+        match self {
+            Self::Property(_) => PROPERTY_QUERY,
+            query => query.row().map_or("", |row| row.name),
+        }
     }
 
     #[must_use]
     pub fn rate(self) -> Rate {
-        self.row().map_or(Rate::EntityFrame, |row| row.rate)
+        match self {
+            Self::Property(id) => id.rate(),
+            query => query.row().map_or(Rate::EntityFrame, |row| row.rate),
+        }
     }
 
     #[must_use]
-    pub fn registry() -> QueryRegistry {
+    pub fn registry(properties: &PropertyDeclarations) -> QueryRegistry {
         let mut registry = QueryRegistry::new(UseContext::Entity);
         for row in &ROWS {
             let arguments = match row.query {
                 Self::HeadXRotation(_) | Self::HeadYRotation(_) => Arguments::Literals(1),
+                Self::HasProperty(_) => Arguments::Strings(1),
                 _ => Arguments::None,
             };
             registry.declare(QueryDeclaration {
@@ -210,11 +223,22 @@ impl EntityQuery {
                 milestone: row.milestone,
             });
         }
+        properties.declare_queries(&mut registry);
         registry
     }
 
     #[must_use]
-    pub fn from_declaration(name: &str, arguments: &[LiteralKey]) -> Option<Self> {
+    pub fn from_declaration(
+        name: &str,
+        arguments: &[LiteralKey],
+        properties: &PropertyDeclarations,
+    ) -> Option<Self> {
+        if name == PROPERTY_QUERY {
+            let [LiteralKey::String(property)] = arguments else {
+                return None;
+            };
+            return properties.id(property).map(Self::Property);
+        }
         let query = ROWS.iter().find(|row| row.name == name)?.query;
         let head = || match arguments.first() {
             Some(LiteralKey::Number(bits)) => {
@@ -226,6 +250,10 @@ impl EntityQuery {
         Some(match query {
             Self::HeadXRotation(_) => Self::HeadXRotation(head()),
             Self::HeadYRotation(_) => Self::HeadYRotation(head()),
+            Self::HasProperty(_) => Self::HasProperty(match arguments {
+                [LiteralKey::String(property)] => properties.id(property),
+                _ => None,
+            }),
             other => other,
         })
     }

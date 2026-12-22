@@ -1,6 +1,7 @@
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    ClipLibrary, EntityAnimation, EntityQuery, Pose, PoseBinding, PoseBone, QuerySource, Rig,
+    ClipLibrary, EntityAnimation, EntityQuery, Pose, PoseBinding, PoseBone, PropertyDeclarations,
+    QuerySource, Rig,
 };
 use mcrs_minecraft_entity_geometry::GeometryFile;
 use mcrs_minecraft_entity_model::BakedGeometry;
@@ -53,7 +54,12 @@ impl Fixture {
         ))
         .unwrap();
         let mut diagnostics = Vec::new();
-        let rig = Rig::compile(&definition, &library, &mut diagnostics);
+        let rig = Rig::compile(
+            &definition,
+            &library,
+            &PropertyDeclarations::default(),
+            &mut diagnostics,
+        );
         assert!(diagnostics.is_empty(), "{diagnostics:#?}");
         let file: GeometryFile = GEOMETRY.parse().unwrap();
         let geometry = file.geometries[0].bake(&mut Vec::new()).unwrap();

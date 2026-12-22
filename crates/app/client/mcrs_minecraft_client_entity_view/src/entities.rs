@@ -7,6 +7,7 @@ use mcrs_minecraft_client_column_cache::{ColumnChange, ColumnStore};
 use mcrs_minecraft_client_entity::{ClientEntityMotion, TrackedVelocity};
 use mcrs_minecraft_client_session::{SessionSet, session_boundary};
 use mcrs_minecraft_engine_entity_motion_state::ticked;
+use mcrs_minecraft_entity_animation::PropertyDeclarations;
 use mcrs_minecraft_entity_render::EntityRenderPlugin;
 use mcrs_minecraft_entity_type_key::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_view::{EntityAssets, EntityViewPlugin, entity_passes};
@@ -89,11 +90,12 @@ struct Built {
         reason = "builds the entity assets once for each change of the registries and returns early on every other run"
     )
 )]
-#[cfg_attr(mcrs_lint, mcrs::alloc_sites(131))]
+#[cfg_attr(mcrs_lint, mcrs::alloc_sites(192))]
 fn build_entity_assets(
     mut commands: Commands,
     resources: Res<ActiveResourceSet>,
     registries: Res<CurrentRegistries>,
+    properties: Res<PropertyDeclarations>,
     device: Option<Res<RenderDevice>>,
     mut built: Local<Built>,
 ) {
@@ -106,8 +108,13 @@ fn build_entity_assets(
         device.limits().max_texture_array_layers
     });
     built.generation = built.generation.wrapping_add(1);
-    let entity_assets =
-        EntityAssets::build(&resources, &registries, array_layers, built.generation);
+    let entity_assets = EntityAssets::build(
+        &resources,
+        &registries,
+        &properties,
+        array_layers,
+        built.generation,
+    );
     entity_assets.log_built();
     commands.insert_resource(entity_assets);
 }

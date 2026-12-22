@@ -8,6 +8,7 @@ use mcrs_molang::{
 use crate::clip::Clip;
 use crate::clip_library::ClipLibrary;
 use crate::entity_query::EntityQuery;
+use crate::property::PropertyDeclarations;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -70,9 +71,10 @@ impl Rig {
     pub fn compile(
         definition: &ClientEntityFile,
         library: &ClipLibrary,
+        properties: &PropertyDeclarations,
         diagnostics: &mut Vec<PackDiagnostic>,
     ) -> Self {
-        let mut registry = EntityQuery::registry();
+        let mut registry = EntityQuery::registry(properties);
         let mut layout = VariableLayout::new();
         let mut compiler =
             FieldCompiler::new(&mut registry, &mut layout, diagnostics).with_random_stream();
@@ -129,7 +131,7 @@ impl Rig {
             pre_animation.map(|expression| Script::new(&compiler, vec![expression]));
         let scale = Script::new(&compiler, scale);
         let weights = weights_evaluation(&compiler, &animate, &clips);
-        let queries = bindings(&registry);
+        let queries = bindings(&registry, properties);
         Self {
             identifier: identifier.into(),
             bones,
@@ -283,7 +285,7 @@ fn intern(bones: &mut Vec<String>, name: &str) -> usize {
     bones.len() - 1
 }
 
-fn bindings(registry: &QueryRegistry) -> QueryBindings {
+fn bindings(registry: &QueryRegistry, properties: &PropertyDeclarations) -> QueryBindings {
     let mut bindings = QueryBindings {
         count: registry.slot_count(),
         ..QueryBindings::default()
@@ -292,7 +294,9 @@ fn bindings(registry: &QueryRegistry) -> QueryBindings {
         let Some(declaration) = registry.declaration(key.declaration) else {
             continue;
         };
-        let Some(query) = EntityQuery::from_declaration(&declaration.name, &key.arguments) else {
+        let Some(query) =
+            EntityQuery::from_declaration(&declaration.name, &key.arguments, properties)
+        else {
             continue;
         };
         match query {

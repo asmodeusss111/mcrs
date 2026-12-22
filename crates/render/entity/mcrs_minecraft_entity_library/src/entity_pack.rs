@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use mcrs_minecraft_entity_animation::{ClipLibrary, Rig};
+use mcrs_minecraft_entity_animation::{ClipLibrary, PropertyDeclarations, Rig};
 use mcrs_minecraft_entity_geometry::{Diagnostic, Geometry, GeometryFile, resolve_parents};
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_minecraft_pack_file::ClientEntityFile;
@@ -27,12 +27,15 @@ pub struct EntityPack {
 
 impl EntityPack {
     #[must_use]
-    pub fn repository() -> Self {
-        Self::load(REPOSITORY_PACK)
+    pub fn repository(properties: &PropertyDeclarations) -> Self {
+        Self::load(REPOSITORY_PACK, properties)
     }
 
     #[must_use]
-    pub fn load<'a>(files: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+    pub fn load<'a>(
+        files: impl IntoIterator<Item = (&'a str, &'a str)>,
+        properties: &PropertyDeclarations,
+    ) -> Self {
         let mut pack = Self::default();
         let mut clips = ClipLibrary::new();
         let mut controllers = RenderControllerLibrary::new();
@@ -70,8 +73,9 @@ impl EntityPack {
                 }
             };
             let mut diagnostics = Vec::new();
-            let rig = Rig::compile(&resources, &clips, &mut diagnostics);
-            let compiled = RenderControllers::compile(&resources, &controllers, &mut diagnostics);
+            let rig = Rig::compile(&resources, &clips, properties, &mut diagnostics);
+            let compiled =
+                RenderControllers::compile(&resources, &controllers, properties, &mut diagnostics);
             pack.diagnostics.extend(
                 diagnostics
                     .iter()
@@ -196,10 +200,13 @@ mod tests {
 
     #[test]
     fn a_legacy_geometry_resolves_a_parent_of_another_file() {
-        let pack = EntityPack::load([
-            ("geometry/child.geo.json", CHILD),
-            ("geometry/parent.geo.json", PARENT),
-        ]);
+        let pack = EntityPack::load(
+            [
+                ("geometry/child.geo.json", CHILD),
+                ("geometry/parent.geo.json", PARENT),
+            ],
+            &PropertyDeclarations::default(),
+        );
         assert!(pack.diagnostics.is_empty(), "{:?}", pack.diagnostics);
         let mut geometries = Vec::new();
         let mut paths = HashMap::new();

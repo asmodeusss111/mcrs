@@ -534,6 +534,7 @@ pub(crate) fn texture_arrays(
 #[cfg(test)]
 mod tests {
     use mcrs_minecraft_core::CardinalLight;
+    use mcrs_minecraft_entity_animation::PropertyDeclarations;
     use mcrs_minecraft_entity_model::{BONE_NEVER_RENDER, BoneRecord, ModelRecord, NO_PARENT};
     use mcrs_minecraft_entity_visual::HURT_TICKS;
     use mcrs_minecraft_mesh_format::face_shade;
@@ -696,7 +697,7 @@ mod tests {
 
     #[test]
     fn each_pass_binds_what_its_shader_uses_within_the_limits_of_webgpu() {
-        let pack = EntityPack::repository();
+        let pack = EntityPack::repository(&PropertyDeclarations::default());
         let white = TextureImage {
             identifier: "test:white".into(),
             width: std::num::NonZero::new(16).unwrap(),

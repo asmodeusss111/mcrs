@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use mcrs_minecraft_entity_animation::{ClipLibrary, Rig};
+use mcrs_minecraft_entity_animation::{ClipLibrary, PropertyDeclarations, Rig};
 use mcrs_minecraft_entity_geometry::GeometryFile;
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_minecraft_pack_file::ClientEntityFile;
@@ -22,7 +22,12 @@ pub fn rig(mob: &str) -> Rig {
         .add_file(&read(&format!("animations/{mob}.animation.json")))
         .unwrap();
     let mut diagnostics = Vec::new();
-    let rig = Rig::compile(&definition, &library, &mut diagnostics);
+    let rig = Rig::compile(
+        &definition,
+        &library,
+        &PropertyDeclarations::default(),
+        &mut diagnostics,
+    );
     assert!(diagnostics.is_empty(), "{mob}: {diagnostics:#?}");
     rig
 }

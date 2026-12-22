@@ -1,3 +1,4 @@
+use mcrs_minecraft_entity_animation::PropertyDeclarations;
 use mcrs_minecraft_entity_gpu::{DrawTargets, EntityGpu, RigBuffer};
 use mcrs_minecraft_entity_library::{Capacities, EntityLibrary, EntityPack, TextureImage};
 use wgpu::CommandEncoderDescriptor;
@@ -101,7 +102,7 @@ impl Gpu {
 }
 
 pub fn pack() -> EntityPack {
-    let pack = EntityPack::repository();
+    let pack = EntityPack::repository(&PropertyDeclarations::default());
     assert!(pack.diagnostics.is_empty(), "{:#?}", pack.diagnostics);
     pack
 }

@@ -959,6 +959,7 @@ impl Generator<'_> {
 mod tests {
     use super::*;
     use crate::entity_pack::EntityPack;
+    use mcrs_minecraft_entity_animation::PropertyDeclarations;
 
     fn make_var_rig(count: usize) -> Result<PoseProgram, PoseProgramError> {
         let mut init = Vec::new();
@@ -986,11 +987,14 @@ mod tests {
         let animations = format!(
             "{{\"format_version\": \"1.8.0\", \"animations\": {{\"animation.many.a\": {{\"loop\": true, \"bones\": {{{anim_bones}}}}}}}}}"
         );
-        let pack = EntityPack::load([
-            ("entity/many.entity.json", entity.as_str()),
-            ("geometry/many.json", geometry.as_str()),
-            ("animations/many.animation.json", animations.as_str()),
-        ]);
+        let pack = EntityPack::load(
+            [
+                ("entity/many.entity.json", entity.as_str()),
+                ("geometry/many.json", geometry.as_str()),
+                ("animations/many.animation.json", animations.as_str()),
+            ],
+            &PropertyDeclarations::default(),
+        );
         assert!(pack.diagnostics.is_empty(), "{:?}", pack.diagnostics);
         let (_, entry) = pack.entity("test:many").unwrap();
         let palette: Vec<usize> = (0..entry.rig.bones.len()).collect();
@@ -1127,12 +1131,15 @@ mod tests {
             let animations = format!(
                 r#"{{"format_version": "1.8.0", "animations": {{"animation.spinner.spin": {clip}}}}}"#
             );
-            let pack = EntityPack::load([
-                ("entity/spinner.entity.json", entity.as_str()),
-                ("geometry/spinner.json", GEOMETRY),
-                ("render_controllers/spinner.json", CONTROLLERS),
-                ("animations/spinner.json", animations.as_str()),
-            ]);
+            let pack = EntityPack::load(
+                [
+                    ("entity/spinner.entity.json", entity.as_str()),
+                    ("geometry/spinner.json", GEOMETRY),
+                    ("render_controllers/spinner.json", CONTROLLERS),
+                    ("animations/spinner.json", animations.as_str()),
+                ],
+                &PropertyDeclarations::default(),
+            );
             assert!(
                 pack.diagnostics.is_empty(),
                 "{name}: {:?}",

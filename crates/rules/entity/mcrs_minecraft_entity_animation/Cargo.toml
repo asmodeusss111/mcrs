@@ -13,11 +13,17 @@ doctest = false
 workspace = true
 
 [dependencies]
+bevy_ecs = { workspace = true, optional = true }
 glam = { workspace = true, features = ["std"] }
 mcrs_minecraft_entity_model.workspace = true
+mcrs_minecraft_numeric.workspace = true
 mcrs_minecraft_pack_file.workspace = true
 mcrs_molang.workspace = true
 mcrs_molang_vm.workspace = true
+
+[features]
+default = []
+bevy = ["dep:bevy_ecs"]
 
 [dev-dependencies]
 mcrs_minecraft_entity_geometry.workspace = true

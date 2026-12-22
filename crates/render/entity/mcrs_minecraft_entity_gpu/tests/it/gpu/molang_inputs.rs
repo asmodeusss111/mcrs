@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    ChannelSampling, EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource,
+    ChannelSampling, EntityAnimation, EntityQuery, Pose, PoseBinding, PropertyDeclarations,
+    QuerySource,
 };
 use mcrs_minecraft_entity_gpu::FrameUniform;
 use mcrs_minecraft_entity_library::{
@@ -282,12 +283,15 @@ fn the_gpu_pose_matches_cpu_for_variables_state_channels_and_delays() {
 }
 
 fn assert_molang_input_case(gpu: &support::Gpu, case: &MolangInputCase) {
-    let pack = EntityPack::load([
-        ("entity/case.entity.json", case.entity),
-        ("geometry/case.json", case.geometry),
-        ("animations/case.animation.json", case.animations),
-        ("render_controllers/case.json", MOLANG_INPUT_CONTROLLER),
-    ]);
+    let pack = EntityPack::load(
+        [
+            ("entity/case.entity.json", case.entity),
+            ("geometry/case.json", case.geometry),
+            ("animations/case.animation.json", case.animations),
+            ("render_controllers/case.json", MOLANG_INPUT_CONTROLLER),
+        ],
+        &PropertyDeclarations::default(),
+    );
     assert!(
         pack.diagnostics.is_empty(),
         "{}: {:?}",

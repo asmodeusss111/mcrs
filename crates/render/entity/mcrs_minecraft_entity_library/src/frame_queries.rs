@@ -1,4 +1,4 @@
-use mcrs_minecraft_entity_animation::{EntityQuery, QuerySource};
+use mcrs_minecraft_entity_animation::{EntityProperties, EntityQuery, QuerySource};
 use mcrs_minecraft_entity_visual_frame::{FrameValues, TICKS_PER_SECOND};
 use mcrs_minecraft_pose::Pose;
 use mcrs_molang::{Value, string_hash};
@@ -17,6 +17,8 @@ pub struct FrameQueries<'a> {
     pub variant: Option<VariantEntry>,
     pub time_of_day: f32,
     pub in_water: bool,
+    pub properties: Option<&'a EntityProperties>,
+    pub age: Option<u32>,
 }
 
 impl FrameQueries<'_> {
@@ -82,6 +84,20 @@ impl QuerySource for FrameQueries<'_> {
             }
             EntityQuery::BedYRotation => Value::Number(frame.bed_y_rotation),
             EntityQuery::HasBed => Self::flag(frame.has_bed),
+            EntityQuery::Property(id) => self.properties.map_or_else(
+                || id.default_value(),
+                |properties| {
+                    self.age.map_or_else(
+                        || properties.current(id),
+                        |age| properties.at_frame(id, age, frame.partial_tick),
+                    )
+                },
+            ),
+            EntityQuery::HasProperty(id) => Self::flag(
+                self.properties
+                    .zip(id)
+                    .is_some_and(|(properties, id)| properties.has(id)),
+            ),
             _ => Value::Number(0.0),
         };
         Some(value)

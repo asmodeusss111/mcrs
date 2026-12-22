@@ -428,7 +428,7 @@ fn has_cutout(image: &TextureImage, uvs: [glam::Vec2; 4]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use mcrs_minecraft_entity_animation::EntityQuery;
+    use mcrs_minecraft_entity_animation::{EntityQuery, PropertyDeclarations};
     use mcrs_minecraft_render_controller::RenderQuery;
     use mcrs_molang::Value;
     use mcrs_molang_vm::ScalarVm;
@@ -448,11 +448,14 @@ mod tests {
 
     #[test]
     fn a_later_part_visibility_pattern_overrides_an_earlier_one() {
-        let pack = EntityPack::load([
-            ("entity/mob.entity.json", ENTITY),
-            ("geometry/mob.json", GEOMETRY),
-            ("render_controllers/mob.json", CONTROLLERS),
-        ]);
+        let pack = EntityPack::load(
+            [
+                ("entity/mob.entity.json", ENTITY),
+                ("geometry/mob.json", GEOMETRY),
+                ("render_controllers/mob.json", CONTROLLERS),
+            ],
+            &PropertyDeclarations::default(),
+        );
         assert!(pack.diagnostics.is_empty(), "{:?}", pack.diagnostics);
         let library = EntityLibrary::build(&pack.sources(), &[], 1);
         let (definition, entity) = pack.entity("test:mob").unwrap();

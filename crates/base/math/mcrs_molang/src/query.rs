@@ -57,6 +57,7 @@ pub struct QueryBinding {
 pub enum Resolution {
     Bound(QueryBinding),
     Unknown,
+    UnknownCase,
     OutOfContext,
 }
 
@@ -105,6 +106,7 @@ pub trait QueryHost {
 pub enum Arguments {
     None,
     Literals(u8),
+    Strings(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -154,10 +156,19 @@ pub struct SlotKey {
 }
 
 #[derive(Clone, Debug)]
+enum NamedQuery {
+    Single(usize),
+    Family {
+        arguments: Arguments,
+        cases: HashMap<Vec<LiteralKey>, usize>,
+    },
+}
+
+#[derive(Clone, Debug)]
 pub struct QueryRegistry {
     context: UseContext,
     declarations: Vec<QueryDeclaration>,
-    by_name: HashMap<Box<str>, usize>,
+    by_name: HashMap<Box<str>, NamedQuery>,
     slots: Vec<SlotKey>,
     slot_index: HashMap<SlotKey, QuerySlot>,
     contexts: Vec<(Box<str>, ValueType)>,
@@ -178,8 +189,28 @@ impl QueryRegistry {
 
     pub fn declare(&mut self, declaration: QueryDeclaration) {
         let name = declaration.name.to_ascii_lowercase().into_boxed_str();
-        self.by_name.insert(name, self.declarations.len());
+        self.by_name
+            .insert(name, NamedQuery::Single(self.declarations.len()));
         self.declarations.push(declaration);
+    }
+
+    pub fn declare_family(&mut self, name: &str, arguments: Arguments) {
+        let name = name.to_ascii_lowercase().into_boxed_str();
+        self.by_name.insert(
+            name,
+            NamedQuery::Family {
+                arguments,
+                cases: HashMap::new(),
+            },
+        );
+    }
+
+    pub fn declare_case(&mut self, declaration: QueryDeclaration, arguments: Vec<LiteralKey>) {
+        let name = declaration.name.to_ascii_lowercase();
+        if let Some(NamedQuery::Family { cases, .. }) = self.by_name.get_mut(name.as_str()) {
+            cases.insert(arguments, self.declarations.len());
+            self.declarations.push(declaration);
+        }
     }
 
     pub fn declare_context(&mut self, name: &str, value_type: ValueType) {
@@ -214,6 +245,53 @@ impl QueryRegistry {
     }
 }
 
+fn literal_keys(arguments: &[Argument<'_>]) -> Option<Vec<LiteralKey>> {
+    arguments
+        .iter()
+        .map(|argument| match argument {
+            Argument::Literal(literal) => Some(LiteralKey::from(*literal)),
+            Argument::Dynamic => None,
+        })
+        .collect()
+}
+
+fn checked_literals(
+    name: &str,
+    declared: Arguments,
+    given: &[Argument<'_>],
+) -> Result<Vec<LiteralKey>, QueryError> {
+    let expected = match declared {
+        Arguments::None => 0,
+        Arguments::Literals(count) | Arguments::Strings(count) => usize::from(count),
+    };
+    if given.len() != expected {
+        return Err(QueryError::new(
+            ErrorKind::Arity,
+            alloc::format!(
+                "`query.{name}` takes {expected} arguments, not {}",
+                given.len()
+            ),
+        ));
+    }
+    let Some(literals) = literal_keys(given) else {
+        return Err(QueryError::new(
+            ErrorKind::StaticType,
+            alloc::format!("`query.{name}` needs literal arguments"),
+        ));
+    };
+    if matches!(declared, Arguments::Strings(_))
+        && !literals
+            .iter()
+            .all(|literal| matches!(literal, LiteralKey::String(_)))
+    {
+        return Err(QueryError::new(
+            ErrorKind::StaticType,
+            alloc::format!("`query.{name}` needs string literals"),
+        ));
+    }
+    Ok(literals)
+}
+
 impl QueryHost for QueryRegistry {
     fn use_context(&self) -> UseContext {
         self.context
@@ -225,7 +303,18 @@ impl QueryHost for QueryRegistry {
         arguments: Option<&[Argument<'_>]>,
         milestone: Milestone,
     ) -> Result<Resolution, QueryError> {
-        let Some(&index) = self.by_name.get(name) else {
+        let given = arguments.unwrap_or_default();
+        let index = match self.by_name.get(name) {
+            Some(NamedQuery::Single(index)) => Some(*index),
+            Some(NamedQuery::Family { arguments, cases }) => {
+                match cases.get(&checked_literals(name, *arguments, given)?) {
+                    Some(index) => Some(*index),
+                    None => return Ok(Resolution::UnknownCase),
+                }
+            }
+            None => None,
+        };
+        let Some(index) = index else {
             return Ok(Resolution::Unknown);
         };
         let Some(declaration) = self.declarations.get(index) else {
@@ -240,32 +329,7 @@ impl QueryHost for QueryRegistry {
         if !declaration.scope.includes(self.context) {
             return Ok(Resolution::OutOfContext);
         }
-        let given = arguments.unwrap_or_default();
-        let expected = match declaration.arguments {
-            Arguments::None => 0,
-            Arguments::Literals(count) => usize::from(count),
-        };
-        if given.len() != expected {
-            return Err(QueryError::new(
-                ErrorKind::Arity,
-                alloc::format!(
-                    "`query.{name}` takes {expected} arguments, not {}",
-                    given.len()
-                ),
-            ));
-        }
-        let mut literals = Vec::with_capacity(given.len());
-        for argument in given {
-            match argument {
-                Argument::Literal(literal) => literals.push(LiteralKey::from(*literal)),
-                Argument::Dynamic => {
-                    return Err(QueryError::new(
-                        ErrorKind::StaticType,
-                        alloc::format!("`query.{name}` needs literal arguments"),
-                    ));
-                }
-            }
-        }
+        let literals = checked_literals(name, declaration.arguments, given)?;
         let binding = QueryBinding {
             slot: QuerySlot(0),
             value_type: declaration.result,

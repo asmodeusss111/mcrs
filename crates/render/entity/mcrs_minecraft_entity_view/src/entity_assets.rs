@@ -5,10 +5,12 @@ use std::ops::Range;
 use bevy::log::warn;
 use bevy::prelude::Resource;
 use glam::Vec3;
+use mcrs_minecraft_entity_animation::{EntityProperties, EntityQuery, PropertyDeclarations};
 use mcrs_minecraft_entity_kind::{EntitySize, has_kind};
 use mcrs_minecraft_entity_type_key::entity_type_keys::EntityType;
 use mcrs_minecraft_entity_visual::VariantId;
 use mcrs_minecraft_registries::Registries;
+use mcrs_minecraft_render_controller::RenderQuery;
 use mcrs_minecraft_resource::ResourceLocation;
 use mcrs_minecraft_resource_pack::{MISSING_SIZE, PackError, missing_pixels, pack_path};
 use mcrs_minecraft_resource_set::resource_set::ResourceSet;
@@ -66,6 +68,25 @@ impl EntityAssets {
             .map(String::as_str)
     }
 
+    pub(crate) fn layers_read_newer(
+        &self,
+        definition: u16,
+        properties: &EntityProperties,
+        seen: Option<u64>,
+    ) -> bool {
+        self.pack
+            .entities
+            .get(usize::from(definition))
+            .is_some_and(|entity| {
+                entity.controllers.queries().any(|query| match query {
+                    RenderQuery::Entity(
+                        EntityQuery::Property(id) | EntityQuery::HasProperty(Some(id)),
+                    ) => seen.is_none_or(|seen| properties.changed_since(*id, seen)),
+                    _ => false,
+                })
+            })
+    }
+
     pub fn log_built(&self) {
         bevy::log::info!(
             definitions = self.library.definitions.len(),
@@ -112,10 +133,11 @@ impl EntityAssets {
     pub fn build(
         resources: &ResourceSet,
         registries: &Registries,
+        properties: &PropertyDeclarations,
         array_layers: u32,
         generation: u32,
     ) -> Self {
-        let pack = EntityPack::repository();
+        let pack = EntityPack::repository(properties);
         let mut assets = Self {
             generation,
             ..Self::default()
