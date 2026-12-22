@@ -1,4 +1,5 @@
-use crate::clip::{Clip, LoopMode, TimeUpdate};
+use crate::channel::LoopMode;
+use crate::clip::{Clip, TimeUpdate};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Phase {

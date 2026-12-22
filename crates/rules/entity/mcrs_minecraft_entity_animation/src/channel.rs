@@ -3,6 +3,14 @@ use mcrs_minecraft_pack_file::{DiagnosticKind, FieldCompiler, Json};
 use mcrs_molang::Expression;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LoopMode {
+    #[default]
+    Once,
+    Loop,
+    HoldOnLastFrame,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LerpMode {
     #[default]
     Linear,
@@ -76,7 +84,26 @@ impl Channel {
         })
     }
 
-    pub fn sample(&self, segment: Segment, mut evaluate: impl FnMut(&VectorValue) -> Vec3) -> Vec3 {
+    #[must_use]
+    pub fn neighbours(&self, from: usize, loop_mode: LoopMode) -> [Option<usize>; 2] {
+        let count = self.keyframes.len();
+        let seam = loop_mode == LoopMode::Loop && count >= 3;
+        let before = from
+            .checked_sub(1)
+            .or_else(|| seam.then(|| count.saturating_sub(2)));
+        let after = match from.saturating_add(2) {
+            next if next < count => Some(next),
+            next => (seam && next == count).then_some(1),
+        };
+        [before, after]
+    }
+
+    pub fn sample(
+        &self,
+        segment: Segment,
+        loop_mode: LoopMode,
+        mut evaluate: impl FnMut(&VectorValue) -> Vec3,
+    ) -> Vec3 {
         let keys = &self.keyframes;
         let (from, alpha, curved) = match segment {
             Segment::Pre(index) => {
@@ -98,11 +125,13 @@ impl Channel {
         if !curved {
             return p1 + (p2 - p1) * alpha;
         }
-        let p0 = from
-            .checked_sub(1)
+        let [before, after] = self.neighbours(from, loop_mode);
+        let p0 = before
             .and_then(|index| keys.get(index))
             .map_or(p1, |key| evaluate(&key.post));
-        let p3 = keys.get(from + 2).map_or(p2, |key| evaluate(&key.pre));
+        let p3 = after
+            .and_then(|index| keys.get(index))
+            .map_or(p2, |key| evaluate(&key.pre));
         catmull_rom([p0, p1, p2, p3], alpha)
     }
 
@@ -125,16 +154,13 @@ impl Channel {
         let mut keyframes = Vec::with_capacity(object.len());
         for (key, value) in object.iter() {
             let context = format!("{context}/{key}");
-            let time = match key.trim().parse::<f32>() {
-                Ok(time) if time.is_finite() && time >= 0.0 => time,
-                _ => {
-                    compiler.report(
-                        DiagnosticKind::ContentError,
-                        &context,
-                        "a keyframe time is not a number of seconds",
-                    );
-                    continue;
-                }
+            let Some(time) = key_time(key) else {
+                compiler.report(
+                    DiagnosticKind::ContentError,
+                    &context,
+                    "a keyframe time is not a number of seconds",
+                );
+                continue;
             };
             if let Some(keyframe) = keyframe(time, value, compiler, &context) {
                 keyframes.push(keyframe);
@@ -148,6 +174,13 @@ impl Channel {
     pub fn end(&self) -> f32 {
         self.keyframes.last().map_or(0.0, |key| key.time)
     }
+}
+
+pub(crate) fn key_time(key: &str) -> Option<f32> {
+    key.trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|time| time.is_finite() && *time >= 0.0)
 }
 
 fn catmull_rom([p0, p1, p2, p3]: [Vec3; 4], alpha: f32) -> Vec3 {

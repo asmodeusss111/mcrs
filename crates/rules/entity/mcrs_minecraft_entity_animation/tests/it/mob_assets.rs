@@ -37,12 +37,12 @@ const FROG: [Settings; 6] = [
     Settings {
         id: "frog/swim",
         hold: false,
-        anim_time_update: Some("q.modified_distance_moved * 0.05"),
+        anim_time_update: Some("math.mod(q.modified_distance_moved * 0.05, 1.04167)"),
     },
     Settings {
         id: "frog/idle_water",
         hold: false,
-        anim_time_update: None,
+        anim_time_update: Some("math.mod(q.anim_time + q.delta_time, 3.0)"),
     },
 ];
 
@@ -114,7 +114,15 @@ fn channel(out: &mut String, record: &ChannelRecord) {
 fn clip(out: &mut String, record: &ClipRecord, settings: &Settings) {
     let (_, name) = record.id.split_once('/').unwrap();
     let owner = record.id.split('/').next().unwrap();
+    let seam_sensitive = record.bones.values().flatten().any(|channel| {
+        channel.keyframes.len() >= 3
+            && channel
+                .keyframes
+                .iter()
+                .any(|key| key.interpolation == "catmullrom")
+    });
     let loop_mode = match (record.looping, settings.hold) {
+        (true, _) if seam_sensitive => "\"hold_on_last_frame\"",
         (true, _) => "true",
         (false, true) => "\"hold_on_last_frame\"",
         (false, false) => "false",

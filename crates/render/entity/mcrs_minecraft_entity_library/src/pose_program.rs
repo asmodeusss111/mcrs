@@ -770,7 +770,7 @@ impl Generator<'_> {
                 };
                 let axes = self.inputs.state_axes(entry_index, bone_index, kind);
                 let context = format!("{}/{name}", clip.identifier);
-                let sample = self.sample(channel, axes, &this, &context)?;
+                let sample = self.sample(channel, clip.loop_mode, axes, &this, &context)?;
                 let _ = writeln!(body, "    {{\n{sample}");
                 let apply = match kind {
                     ChannelKind::Scale => format!(
@@ -794,6 +794,7 @@ impl Generator<'_> {
     fn sample(
         &mut self,
         channel: &Channel,
+        loop_mode: LoopMode,
         state_axes: [Option<usize>; 3],
         this: &impl Fn(usize) -> String,
         context: &str,
@@ -845,11 +846,12 @@ impl Generator<'_> {
                 tb = literal(b.time),
             );
             if a.lerp_mode == LerpMode::CatmullRom || b.lerp_mode == LerpMode::CatmullRom {
-                let p0 = match from.checked_sub(1).and_then(|index| keys.get(index)) {
+                let [before, after] = channel.neighbours(from, loop_mode);
+                let p0 = match before.and_then(|index| keys.get(index)) {
                     Some(before) => side(self, &before.post)?,
                     None => "p1".to_owned(),
                 };
-                let p3 = match keys.get(from + 2) {
+                let p3 = match after.and_then(|index| keys.get(index)) {
                     Some(after) => side(self, &after.pre)?,
                     None => "p2".to_owned(),
                 };

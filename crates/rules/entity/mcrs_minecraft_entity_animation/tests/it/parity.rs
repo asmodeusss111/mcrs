@@ -1,6 +1,6 @@
 use glam::Vec3;
 use mcrs_minecraft_entity_animation::{
-    EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource, Rig,
+    AnimateTarget, EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource, Rig,
 };
 use mcrs_minecraft_entity_model::BakedGeometry;
 use mcrs_minecraft_fixtures::fixture;
@@ -22,6 +22,8 @@ const STARTED_CLIPS: [(&str, Option<&str>); 4] = [
 ];
 
 const WALK_CLIPS: [(&str, f32); 2] = [("walk", 0.075), ("swim", 0.05)];
+
+const REPEATED_CLIPS: [&str; 2] = ["idle_water", "swim"];
 
 struct CaseQueries<'a> {
     inputs: &'a Inputs,
@@ -61,6 +63,16 @@ impl QuerySource for CaseQueries<'_> {
 
 fn whole_milliseconds(seconds: f64) -> f32 {
     ((seconds * 1000.0 + 1e-6).floor() / 1000.0) as f32
+}
+
+fn set_clip_time(rig: &Rig, entity: &mut EntityAnimation, clip: &str, entry: usize, time: f32) {
+    let length = match rig.animate.get(entry).map(|entry| entry.target) {
+        Some(AnimateTarget::Clip(index)) if REPEATED_CLIPS.contains(&clip) => {
+            rig.clips.get(index).map(|clip| clip.length)
+        }
+        _ => None,
+    };
+    entity.set_time(rig, entry, length.map_or(time, |length| time % length));
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -120,7 +132,7 @@ fn set_case_clips(rig: &Rig, entity: &mut EntityAnimation, inputs: &Inputs) {
             Some(start) => {
                 entity.set_weight(entry, 1.0);
                 let time = whole_milliseconds((inputs.age_ticks - start) / 20.0);
-                entity.set_time(rig, entry, time);
+                set_clip_time(rig, entity, clip, entry, time);
             }
             None => entity.set_weight(entry, 0.0),
         }
@@ -130,7 +142,8 @@ fn set_case_clips(rig: &Rig, entity: &mut EntityAnimation, inputs: &Inputs) {
             continue;
         };
         let time = inputs.walk_position as f32 * factor;
-        entity.set_time(rig, entry, whole_milliseconds(f64::from(time)));
+        let time = whole_milliseconds(f64::from(time));
+        set_clip_time(rig, entity, clip, entry, time);
     }
 }
 

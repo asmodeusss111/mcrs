@@ -1,15 +1,9 @@
 use mcrs_minecraft_pack_file::{DiagnosticKind, FieldCompiler, Json, JsonObject};
 use mcrs_molang::Expression;
 
-use crate::channel::Channel;
+use crate::channel::{Channel, LoopMode, key_time};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum LoopMode {
-    #[default]
-    Once,
-    Loop,
-    HoldOnLastFrame,
-}
+const EFFECTS: [&str; 3] = ["sound_effects", "particle_effects", "timeline"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TimeUpdate {
@@ -115,15 +109,21 @@ impl Clip {
                         "`animation_length` is not a number ≥ 0",
                     );
                 }
+                let effect_times = EFFECTS
+                    .iter()
+                    .filter_map(|effect| object.get(effect).and_then(Json::as_object))
+                    .flat_map(JsonObject::iter)
+                    .filter_map(|(key, _)| key_time(key));
                 bones
                     .iter()
                     .flat_map(|bone| [&bone.rotation, &bone.position, &bone.scale])
                     .flatten()
                     .map(Channel::end)
+                    .chain(effect_times)
                     .fold(0.0, f32::max)
             }
         };
-        for effect in ["sound_effects", "particle_effects", "timeline"] {
+        for effect in EFFECTS {
             if object
                 .get(effect)
                 .is_some_and(|json| json.as_object().is_none())

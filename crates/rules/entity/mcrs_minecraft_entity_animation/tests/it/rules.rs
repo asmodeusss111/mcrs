@@ -137,21 +137,28 @@ fn an_override_resets_rotation_and_position_but_keeps_a_scale_it_does_not_animat
 }
 
 #[test]
-fn catmull_rom_uses_the_end_keyframe_as_its_missing_neighbour() {
-    let mut fixture = Fixture::new(
-        r#"{"animate": ["a"]}"#,
-        r#"{"animation.test.a": {"loop": "hold_on_last_frame", "bones": {"bone": {"position": {
-            "0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"},
-            "1": {"post": [10, 0, 0], "lerp_mode": "catmullrom"},
-            "2": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}}}}}}"#,
-    );
-    fixture.frame(0.0, false);
-    let [_, first, _] = fixture.frame(10.0, false);
-    let expected = 0.5 * (10.0 * 0.5 + 40.0 * 0.25 - 30.0 * 0.125);
-    close(first, Vec3::new(expected, 0.0, 0.0));
-    let [_, second, _] = fixture.frame(30.0, false);
-    let expected = 0.5 * (20.0 - 50.0 * 0.25 + 30.0 * 0.125);
-    close(second, Vec3::new(expected, 0.0, 0.0));
+fn catmull_rom_takes_its_missing_neighbour_from_the_end_keyframe_or_across_the_seam() {
+    let halfway = 0.5 * (10.0 * 0.5 + 40.0 * 0.25 - 30.0 * 0.125);
+    let back = 0.5 * (20.0 - 50.0 * 0.25 + 30.0 * 0.125);
+    for (mode, at_first, at_second) in [
+        (r#""hold_on_last_frame""#, halfway, back),
+        ("true", 5.0, 5.0),
+    ] {
+        let mut fixture = Fixture::new(
+            r#"{"animate": ["a"]}"#,
+            &format!(
+                r#"{{"animation.test.a": {{"loop": {mode}, "bones": {{"bone": {{"position": {{
+                    "0": {{"post": [0, 0, 0], "lerp_mode": "catmullrom"}},
+                    "1": {{"post": [10, 0, 0], "lerp_mode": "catmullrom"}},
+                    "2": {{"post": [0, 0, 0], "lerp_mode": "catmullrom"}}}}}}}}}}}}"#
+            ),
+        );
+        fixture.frame(0.0, false);
+        let [_, first, _] = fixture.frame(10.0, false);
+        close(first, Vec3::new(at_first, 0.0, 0.0));
+        let [_, second, _] = fixture.frame(30.0, false);
+        close(second, Vec3::new(at_second, 0.0, 0.0));
+    }
 }
 
 #[test]

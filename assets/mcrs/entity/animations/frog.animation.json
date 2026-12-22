@@ -203,9 +203,9 @@
       }
     },
     "animation.frog.swim": {
-      "loop": true,
+      "loop": "hold_on_last_frame",
       "animation_length": 1.04167,
-      "anim_time_update": "q.modified_distance_moved * 0.05",
+      "anim_time_update": "math.mod(q.modified_distance_moved * 0.05, 1.04167)",
       "bones": {
         "body": {
           "rotation": {
@@ -290,8 +290,9 @@
       }
     },
     "animation.frog.idle_water": {
-      "loop": true,
+      "loop": "hold_on_last_frame",
       "animation_length": 3.0,
+      "anim_time_update": "math.mod(q.anim_time + q.delta_time, 3.0)",
       "bones": {
         "body": {
           "rotation": {

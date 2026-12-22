@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use glam::{Affine3A, Mat3, Vec3, Vec4};
 use mcrs_minecraft_entity_animation::{
-    EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource, Rig,
+    AnimateTarget, EntityAnimation, EntityQuery, Pose, PoseBinding, QuerySource, Rig,
 };
 use mcrs_minecraft_entity_gpu::{EntityGpu, FrameUniform, RigBuffer};
 use mcrs_minecraft_entity_library::{
@@ -238,11 +238,15 @@ fn animate(rig: &Rig, inputs: &Inputs, vm: &mut ScalarVm) -> EntityAnimation {
         match inputs.clip_start_ticks.get(clip).copied().flatten() {
             Some(start) => {
                 entity.set_weight(entry, 1.0);
-                entity.set_time(
-                    rig,
-                    entry,
-                    whole_milliseconds((inputs.age_ticks - start) / 20.0),
-                );
+                let mut time = whole_milliseconds((inputs.age_ticks - start) / 20.0);
+                if clip == "idle_water"
+                    && let Some(AnimateTarget::Clip(index)) =
+                        rig.animate.get(entry).map(|entry| entry.target)
+                    && let Some(clip) = rig.clips.get(index)
+                {
+                    time %= clip.length;
+                }
+                entity.set_time(rig, entry, time);
             }
             None => entity.set_weight(entry, 0.0),
         }

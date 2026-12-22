@@ -463,7 +463,9 @@ impl EntityAnimation {
                 };
                 self.set_number(rig.queries.key_frame_lerp_time, segment.alpha());
                 let current = kind.current(bone, rest);
-                let sample = channel.sample(segment, |value| self.vector(vm, value, current));
+                let sample = channel.sample(segment, step.clip.loop_mode, |value| {
+                    self.vector(vm, value, current)
+                });
                 observe(step.entry, bone_index, kind, sample);
                 kind.apply(bone, sample, step.weight);
             }
