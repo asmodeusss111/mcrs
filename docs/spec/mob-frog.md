@@ -169,8 +169,8 @@ Confidence: medium.
 | `animation.frog.croak` | `frog/croak` | `3.0` | `"hold_on_last_frame"` | default |
 | `animation.frog.tongue` | `frog/tongue` | `0.5` | `"hold_on_last_frame"` | default |
 | `animation.frog.walk` | `frog/walk` | `1.25` | `true` | `query.modified_distance_moved * 0.075` |
-| `animation.frog.swim` | `frog/swim` | `1.04167` | `true` | `query.modified_distance_moved * 0.05` |
-| `animation.frog.idle_water` | `frog/idle_water` | `3.0` | `true` | default |
+| `animation.frog.swim` | `frog/swim` | `1.04167` | `"hold_on_last_frame"` | `math.mod(query.modified_distance_moved * 0.05, 1.04167)` |
+| `animation.frog.idle_water` | `frog/idle_water` | `3.0` | `"hold_on_last_frame"` | `math.mod(query.anim_time + query.delta_time, 3.0)` |
 
 - **Postconditions:**
   1. Each channel of `jump`, `croak`, `tongue` and `walk` uses linear interpolation. Each
@@ -181,6 +181,10 @@ Confidence: medium.
   4. The time of `walk` is `0.075` s for each walk unit, and the time of `swim` is `0.05` s.
   5. The conversion drops the `scale` channel of the bone `head` from `animation.frog.tongue`.
      The head keeps the scale 1 (MFROG-DEV-001).
+  6. `swim` and `idle_water` repeat through `math.mod`, not through `loop`, because their
+     Catmull-Rom channels must not use the seam rule (`mob-pig.md`, MPIG-ART-002, item 9). With
+     `loop: true`, the pose of a limb is different from the reference.
+  7. In a test of MPIG-ART-003, the truncation to a whole millisecond comes before `math.mod`.
 
 Provenance: `source_suggested_black_box_confirmed`
 (`crates/render/model/mcrs_minecraft_block_model/tests/fixtures/vanilla/entity_animations.json`; the cases of

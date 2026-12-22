@@ -124,8 +124,8 @@ Confidence: high.
   1. The clip gets the identifier `animation.<owner>.<name>`, where `<owner>/<name>` is the
      `id` of the element.
   2. `animation_length` is `length`.
-  3. `loop` is `true` when `looping` is true. Otherwise, the specification of the mob states
-     `loop`.
+  3. `loop` is `true` when `looping` is true and item 9 does not apply. Otherwise, the
+     specification of the mob states `loop`.
   4. Each channel of a bone becomes a channel of the bone with the same name. Each keyframe
      becomes a keyframe at the time `time`, with `pre` and `post` from the artefact. The
      `lerp_mode` of the keyframe is the `interpolation` of the artefact keyframe.
@@ -134,6 +134,11 @@ Confidence: high.
   7. A value of a `scale` channel `(x, y, z)` becomes `(x + 1, y + 1, z + 1)`.
   8. The specification of the mob states `anim_time_update` and `blend_weight` where they are
      not the defaults.
+  9. The reference does not use the seam rule of `entity-animation.md`, EANIM-KEY-005: an end
+     segment has its own end point as the neighbour. An element with `looping` true and a
+     Catmull-Rom channel of three or more keyframes thus gets the `loop`
+     `"hold_on_last_frame"`. Its `anim_time_update` is `math.mod(<time>, <length>)`, with
+     `<time>` the expression of the clip without this item and `<length>` its `animation_length`.
 - **Postconditions:** one clip instance with the weight `w` adds to each bone the same offset
   that the reference adds with the weight `w`.
 

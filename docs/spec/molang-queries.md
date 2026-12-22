@@ -63,6 +63,7 @@ client has the label `source_suggested`.
 | `MOLQ-MOVE` | movement and environment queries |
 | `MOLQ-ROT` | rotation queries |
 | `MOLQ-STATE` | state queries of a client entity |
+| `MOLQ-PROP` | entity properties |
 | `MOLQ-ANIM` | queries that an animation or a controller supplies |
 | `MOLQ-PURE` | queries that are functions of their arguments |
 | `MOLQ-VIEW` | queries of the camera |
@@ -198,7 +199,9 @@ Provenance: `design`. Kind: semantic. Confidence: high.
      the CPU.
   3. The values of the kinds `lerp`, `alerp` and `walk` come from the per-tick record of the
      subject: the body yaw, the head yaw, the head pitch, the walk position and the walk speed.
-     They use no input slot. The values of the kinds `time` and `frame` use no input slot.
+     They use no input slot. An interpolated entity property is the exception. It is of the kind
+     `lerp`, and it takes two `f32` input slots of the subject: the old value and the new value
+     (MOLQ-PROP-002). The values of the kinds `time` and `frame` use no input slot.
   4. Each `tick` and `tick_pt` value, and each result of a channel that runs on the CPU, takes
      one `f32` input slot of the subject. The design note `docs/molang.md`, section 10.2,
      states the rules for the input slots.
@@ -481,6 +484,106 @@ Provenance: `design` (names and the string form; Bedrock has no such queries);
 Only the first layer entry is read. A layer entry with a dye colour or a second layer entry is
 a later extension. Kind: semantic. Confidence: medium.
 
+### MOLQ-PROP-001: The declaration and the value of an entity property
+
+- **Inputs:** the entity properties that a host declares, and the values that it sets for a
+  subject.
+- **Behavior:**
+  1. An *entity property* is a named value of a client entity that the host defines. The host
+     declares each property one time, before the client compiles the first client entity. A
+     declaration applies to each subject. It has these parts:
+
+| Part | Meaning |
+|------|---------|
+| name | `<namespace>:<name>`, for example `example:charge`; names compare with case |
+| type | `number`, `bool`, or `enum` with the list of its string values |
+| interpolated | a bool, only for the type `number`; the default is `false` |
+
+  2. A property that is not interpolated is *stepped*. Each `bool` and each `enum` is stepped.
+  3. A second declaration of the same name is an error that the host receives. The first
+     declaration stays.
+  4. The host sets the value of a property for one subject. These cases are errors that the host
+     receives, and the value does not change:
+     - no declaration has the name;
+     - the value has another type than the declaration;
+     - the number is not finite;
+     - the string is not in the list of the `enum`.
+  5. Each property of a subject has a current value and a previous value. The current value is the
+     value at the end of the latest tick. The previous value is the value at the end of the tick
+     before it.
+  6. When the host sets a value two or more times in one tick, the last value applies. A value
+     that the host sets between two ticks belongs to the next tick. When the subject has the age
+     `N`, the host gives that value the age `N + 1`. A value that the host sets inside the tick
+     takes the age `N`. A value does not show before the tick of its age, and it does not change
+     the interpolation of an earlier tick. The first value of a property is an exception.
+  7. When the host sets a property of a subject for the first time, the previous value is equal
+     to the current value. A number thus does not move from `0.0` to its first value.
+  8. In a tick in which the host sets no value, the previous value becomes equal to the current
+     value. A subject that does not tick reads the current value, which is the last value that
+     the host set.
+  9. The values of a subject end when the client removes the subject.
+- **Postconditions:** the previous value and the current value of a property are different for at
+  most one tick after each change.
+
+Provenance: `design`; `documentation` for the types: the Bedrock types `int` and `float` are both
+`number` here. Kind: semantic. Confidence: medium.
+
+### MOLQ-PROP-002: `property`
+
+| Name | Arguments | Result | Unit | Rate class | Context | Default | Pose input |
+|------|-----------|--------|------|------------|---------|---------|------------|
+| `property`, stepped `number` or `bool` | one string literal: the name | number | that of the property | `entity_tick` | entity | `0.0` | `tick` |
+| `property`, interpolated `number` | one string literal: the name | number | that of the property | `entity_frame` | entity | `0.0` | `lerp` |
+| `property`, `enum` | one string literal: the name | string | none | `entity_tick` | entity | `''` | — |
+
+- **Inputs:** the previous value `a` and the current value `b` of the property of the subject
+  (MOLQ-PROP-001), and the partial tick `pt`.
+- **Behavior:**
+  1. The compiler finds the declaration of the name at load. The declaration gives the type of
+     the result, the rate class and the pose input.
+  2. A stepped property gives `b`. A `bool` gives `1.0` for `true` and `0.0` for `false`. An
+     `enum` gives its string.
+  3. An interpolated property gives `a + (b − a) · pt`.
+  4. When the subject has no value for a declared property, the result is the default of the
+     table.
+  5. When no declaration has the name, the compiler reports one load warning for the name and the
+     consumer. The result is the number `0.0`, with the rate class `load`.
+  6. The results of items 4 and 5 are not missing. `??` keeps its left side.
+  7. An argument that is not a string literal is a load error `static_type`.
+  8. A script, a controller and a channel read the same value of a property in one frame
+     (MOLQ-HOST-005).
+  9. A render controller reads the current value `b` of an interpolated property. The client runs
+     a render controller only after a change.
+- **Postconditions:**
+  1. The value of an interpolated property has no jump at the border of two ticks.
+  2. The result of an interpolated property is constant while `a` equals `b`. An evaluation that
+     reads it has then no changed input (`client-entity-definition.md`, CENT-SCR-006, item 2).
+  3. The result of a stepped property changes at most one time in each tick.
+- **Example:** `example:charge` is an interpolated number with `a = 0.2` and `b = 0.6`. At
+  `pt = 0.25`, `q.property('example:charge')` is `0.3`. `example:mode` is an `enum` with the value
+  `'idle'`. `q.property('example:mode') == 'idle'` is `1.0`.
+
+Provenance: `documentation` for the argument, for the value and for `0.0` with a content error for
+an unknown name; `design` for 1, 3, 4, 6, 7, 8 and 9 (MOLQ-DEV-003). Kind: semantic. Confidence: medium.
+
+### MOLQ-PROP-003: `has_property`
+
+| Name | Arguments | Result | Unit | Rate class | Context | Default | Pose input |
+|------|-----------|--------|------|------------|---------|---------|------------|
+| `has_property` | one string literal: the name | number | 1 | `entity_tick` | entity | `0.0` | `tick` |
+
+- **Behavior:**
+  1. The result is `1.0` when a declaration has the name and the subject has a value for it.
+     Otherwise it is `0.0`.
+  2. A name with no declaration gives no load warning. A pack can use this query to ask whether
+     the host has the property.
+  3. An argument that is not a string literal is a load error `static_type`.
+- **Postconditions:** `q.has_property('p') ? q.property('p') : 5` is `5.0` for a subject with no
+  value for the number property `p`.
+
+Provenance: `documentation` for 1; `design` for 2, for 3 and for the subject with no value. Kind:
+semantic. Confidence: medium.
+
 ---
 
 ## 8. Animation
@@ -576,7 +679,6 @@ Provenance: `documentation`. Kind: semantic. Confidence: medium.
 | `item_is_charged` | optional hand slot | number | `1.0` when the item in the slot is charged |
 | `owner_identifier` | none | string | the identifier of the root entity; deprecated |
 | `is_item_equipped` | optional hand slot | number | `1.0` when the slot holds an item |
-| `property` | property name | number or string | the value of an entity property; `0.0` when the entity has no such property |
 | `is_sleeping` | none | number | `1.0` when the entity sleeps |
 | `bone_origin` | bone name | struct `x`, `y`, `z` | the pivot of the bone in the geometry file |
 | `bone_rotation` | bone name | struct `x`, `y`, `z` | the rest rotation of the bone in the geometry file, in degrees |
@@ -614,9 +716,21 @@ semantic. Confidence: medium.
 - **Visible to the client:** no, when a pack selects a registry variant with
   `variant_identifier`, `variant_asset` or `variant_model`.
 
+### MOLQ-DEV-003: The interpolation of an entity property
+
+- **Rule:** MOLQ-PROP-001 and MOLQ-PROP-002.
+- **Reference:** the Bedrock documentation states no interpolation between two values of an entity
+  property. In Bedrock, the behaviour pack declares a property for one entity type. In mcrs, the
+  host declares it for each subject. `interpolated` is an mcrs addition, and its default is
+  `false`.
+- **Visible to the client:** only for a property that the host declares as interpolated.
+
 ---
 
 ## 13. Unresolved
+
+- `property`: the documentation does not state if Bedrock interpolates a number property on the
+  client. MOLQ-PROP-002 interpolates only a property with that declaration.
 
 - `head_y_rotation(n)`: the documentation does not state if the value is relative to the
   body. MOLQ-ROT-001 states the absolute head yaw.

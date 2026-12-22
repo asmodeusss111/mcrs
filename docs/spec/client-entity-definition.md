@@ -286,7 +286,8 @@ medium.
   2. The result is the same, for example, when no input of the evaluation changed since the
      last evaluation. An input is a query, a variable, a context value or the frame time that
      the evaluation reads. `molang-queries.md`, MOLQ-HOST-004, states how often a query can
-     change.
+     change. An interpolated entity property changes in each frame while its previous value and
+     its current value are different (MOLQ-PROP-002).
   3. An evaluation that reads a variable that it also writes, or a controller during a
      transition or a cross-fade, depends on the number of frames. The client evaluates it in
      each frame, also for an entity outside the view.
